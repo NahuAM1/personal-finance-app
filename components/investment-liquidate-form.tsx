@@ -12,13 +12,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import { format, differenceInDays } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { Investment } from '@/types/database';
@@ -126,393 +119,382 @@ export function InvestmentLiquidateForm({ investments, onLiquidate, onCurrencySa
 
   if (activeInvestments.length === 0) {
     return (
-      <Card className='bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800'>
-        <CardContent className='pt-6'>
-          <div className='text-center py-8'>
-            <TrendingUp className='h-12 w-12 text-blue-600 dark:text-blue-400 mx-auto mb-4' />
-            <h3 className='text-lg font-semibold text-blue-800 dark:text-blue-200 mb-2'>
-              No hay inversiones activas
-            </h3>
-            <p className='text-blue-600 dark:text-blue-400'>
-              Crea una inversión desde la pestaña &quot;Nueva Inversión&quot;
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <div className='flex flex-col items-center py-8 text-center'>
+        <span className='mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground'>
+          <TrendingUp className='h-7 w-7' />
+        </span>
+        <h3 className='mb-2 text-title text-foreground'>
+          No hay inversiones activas
+        </h3>
+        <p className='text-sm text-muted-foreground'>
+          Crea una inversión desde la pestaña &quot;Nueva Inversión&quot;
+        </p>
+      </div>
     );
   }
 
   return (
     <div className='space-y-6'>
-      <Card className='bg-amber-50 dark:bg-amber-950 border-amber-200 dark:border-amber-800'>
-        <CardHeader>
-          <CardTitle className='text-amber-800 dark:text-amber-200'>
-            Liquidar Inversión
-          </CardTitle>
-          <CardDescription>
-            Al liquidar, se registrará solo la diferencia: ganancia como ingreso o pérdida como gasto
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <div className='rounded-md bg-muted p-4'>
+        <div className='text-title text-foreground'>
+          Liquidar Inversión
+        </div>
+        <p className='mt-1 text-sm text-muted-foreground'>
+          Al liquidar, se registrará solo la diferencia: ganancia como ingreso o pérdida como gasto
+        </p>
+      </div>
 
-      <div className='space-y-4'>
-        <div className='space-y-2'>
-          <Label htmlFor='investment-select'>Selecciona la inversión a liquidar</Label>
-          <Select
-            value={selectedInvestment}
-            onValueChange={(value) => {
-              setSelectedInvestment(value);
-              const chosen = activeInvestments.find((inv) => inv.id === value);
-              // Proceeds default to the currency the investment is held in.
-              setReceived({
-                ...emptyMoneyInput(),
-                currency: chosen && chosen.currency !== baseCurrency ? chosen.currency : null,
-              });
-              setUnitsToSell('');
-              setSellExchangeRate('');
-              setSellRateSource(chosen && isSupportedCurrency(chosen.currency) ? 'auto' : 'manual');
-            }}
-          >
-            <SelectTrigger id='investment-select'>
-              <SelectValue placeholder='Elige la inversión' />
-            </SelectTrigger>
-            <SelectContent>
-              {activeInvestments.map((investment) => {
-                const isMatured = investment.maturity_date
-                  ? new Date() >= new Date(investment.maturity_date)
-                  : false;
-                return (
-                  <SelectItem key={investment.id} value={investment.id}>
-                    <div className='flex items-center justify-between gap-4 w-full'>
-                      <span className='font-medium'>{investment.description}</span>
-                      <span className='text-xs text-gray-500'>
-                        {investmentTypeLabels[investment.investment_type]}
-                      </span>
-                      <span className='font-semibold'>
-                        {formatCurrency(investment.amount)}
-                      </span>
-                      {isMatured && <span className='text-xs text-green-600 font-semibold'>✓ Vencida</span>}
-                    </div>
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
+      <div className='grid gap-6 lg:grid-cols-2 lg:items-start'>
+        {/* Left column: choose the investment and review it */}
+        <div className='min-w-0 space-y-4'>
+          <div className='space-y-2'>
+            <Label htmlFor='investment-select'>Selecciona la inversión a liquidar</Label>
+            <Select
+              value={selectedInvestment}
+              onValueChange={(value) => {
+                setSelectedInvestment(value);
+                const chosen = activeInvestments.find((inv) => inv.id === value);
+                // Proceeds default to the currency the investment is held in.
+                setReceived({
+                  ...emptyMoneyInput(),
+                  currency: chosen && chosen.currency !== baseCurrency ? chosen.currency : null,
+                });
+                setUnitsToSell('');
+                setSellExchangeRate('');
+                setSellRateSource(chosen && isSupportedCurrency(chosen.currency) ? 'auto' : 'manual');
+              }}
+            >
+              <SelectTrigger id='investment-select'>
+                <SelectValue placeholder='Elige la inversión' />
+              </SelectTrigger>
+              <SelectContent>
+                {activeInvestments.map((investment) => {
+                  const isMatured = investment.maturity_date
+                    ? new Date() >= new Date(investment.maturity_date)
+                    : false;
+                  return (
+                    <SelectItem key={investment.id} value={investment.id}>
+                      <div className='flex items-center justify-between gap-4 w-full'>
+                        <span className='font-medium'>{investment.description}</span>
+                        <span className='text-label text-muted-foreground'>
+                          {investmentTypeLabels[investment.investment_type]}
+                        </span>
+                        <span className='font-semibold tabular-nums'>
+                          {formatCurrency(investment.amount)}
+                        </span>
+                        {isMatured && <span className='text-label font-semibold text-success'>✓ Vencida</span>}
+                      </div>
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {selectedInvestmentData && (
+            <div className='space-y-3 rounded-md border p-4'>
+              <div className='flex items-center justify-between gap-3'>
+                <span className='text-sm text-muted-foreground'>
+                  Inversión:
+                </span>
+                <span className='min-w-0 break-words text-right font-medium text-foreground'>
+                  {selectedInvestmentData.description}
+                </span>
+              </div>
+
+              <div className='flex items-center justify-between gap-3'>
+                <span className='text-sm text-muted-foreground'>
+                  Tipo:
+                </span>
+                <span className='font-medium text-foreground'>
+                  {investmentTypeLabels[selectedInvestmentData.investment_type]}
+                </span>
+              </div>
+
+              <div className='flex items-center justify-between gap-3'>
+                <span className='flex items-center gap-1 text-sm text-muted-foreground'>
+                  <DollarSign className='h-4 w-4' />
+                  Capital Invertido:
+                </span>
+                <span className='font-medium text-foreground tabular-nums'>
+                  {formatCurrency(selectedInvestmentData.amount)}
+                </span>
+              </div>
+
+              <div className='flex items-center justify-between gap-3'>
+                <span className='flex items-center gap-1 text-sm text-muted-foreground'>
+                  <Calendar className='h-4 w-4' />
+                  Inicio:
+                </span>
+                <span className='font-medium text-foreground'>
+                  {format(new Date(selectedInvestmentData.start_date), "dd 'de' MMMM, yyyy", { locale: es })}
+                </span>
+              </div>
+
+              {selectedInvestmentData.maturity_date && (
+                <div className='flex items-center justify-between gap-3'>
+                  <span className='flex items-center gap-1 text-sm text-muted-foreground'>
+                    <Calendar className='h-4 w-4' />
+                    Vencimiento:
+                  </span>
+                  <span className='font-medium text-foreground'>
+                    {format(new Date(selectedInvestmentData.maturity_date), "dd 'de' MMMM, yyyy", { locale: es })}
+                  </span>
+                </div>
+              )}
+
+              {selectedInvestmentData.annual_rate && (
+                <div className='flex items-center justify-between gap-3'>
+                  <span className='flex items-center gap-1 text-sm text-muted-foreground'>
+                    <Percent className='h-4 w-4' />
+                    TNA:
+                  </span>
+                  <span className='font-medium text-foreground tabular-nums'>
+                    {selectedInvestmentData.annual_rate}%
+                  </span>
+                </div>
+              )}
+
+              {/* Currency specific info */}
+              {isCurrencyInvestment && selectedInvestmentData.currency && selectedInvestmentData.exchange_rate && (
+                <>
+                  <div className='flex items-center justify-between gap-3'>
+                    <span className='text-sm text-muted-foreground'>
+                      Divisa:
+                    </span>
+                    <span className='font-medium text-foreground'>
+                      {selectedInvestmentData.currency}
+                    </span>
+                  </div>
+                  <div className='flex items-center justify-between gap-3'>
+                    <span className='text-sm text-muted-foreground'>
+                      TC Compra:
+                    </span>
+                    <span className='font-medium text-foreground tabular-nums'>
+                      {formatCurrency(selectedInvestmentData.exchange_rate)}
+                    </span>
+                  </div>
+                  <div className='flex items-center justify-between gap-3'>
+                    <span className='text-sm text-muted-foreground'>
+                      Unidades Disponibles:
+                    </span>
+                    <span className='font-semibold text-primary tabular-nums'>
+                      {totalCurrencyUnits.toLocaleString('es-AR', { minimumFractionDigits: 2 })} {selectedInvestmentData.currency}
+                    </span>
+                  </div>
+                </>
+              )}
+
+              {!isCurrencyInvestment && selectedInvestmentData.estimated_return > 0 && (
+                <div className='border-t pt-3'>
+                  <div className='flex items-center justify-between gap-3 text-sm'>
+                    <span className='text-muted-foreground'>
+                      Ganancia estimada:
+                    </span>
+                    <span className='font-semibold text-success tabular-nums'>
+                      +{formatCurrency(selectedInvestmentData.estimated_return)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className='text-label text-muted-foreground'>
+                Días transcurridos: {differenceInDays(new Date(), new Date(selectedInvestmentData.start_date))}
+              </div>
+            </div>
+          )}
         </div>
 
-        {selectedInvestmentData && (
-          <Card className='bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800'>
-            <CardContent className='pt-6'>
-              <div className='space-y-3'>
-                <div className='flex items-center justify-between'>
-                  <span className='text-sm text-blue-700 dark:text-blue-300'>
-                    Inversión:
-                  </span>
-                  <span className='font-medium text-blue-900 dark:text-blue-100'>
-                    {selectedInvestmentData.description}
-                  </span>
+        {/* Right column: sale data, result preview and confirmation */}
+        <div className='min-w-0 space-y-4'>
+          {/* Currency Investment Liquidation Form */}
+          {selectedInvestment && isCurrencyInvestment && selectedInvestmentData && (
+            <div className='space-y-4'>
+              <div className='space-y-2'>
+                <div className='flex items-center justify-between gap-3'>
+                  <Label htmlFor='units-to-sell'>Cantidad de {selectedInvestmentData.currency} a vender</Label>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    onClick={handleSetAllUnits}
+                  >
+                    Vender todo
+                  </Button>
                 </div>
-
-                <div className='flex items-center justify-between'>
-                  <span className='text-sm text-blue-700 dark:text-blue-300'>
-                    Tipo:
-                  </span>
-                  <span className='font-medium text-blue-900 dark:text-blue-100'>
-                    {investmentTypeLabels[selectedInvestmentData.investment_type]}
-                  </span>
-                </div>
-
-                <div className='flex items-center justify-between'>
-                  <span className='text-sm text-blue-700 dark:text-blue-300 flex items-center gap-1'>
-                    <DollarSign className='h-4 w-4' />
-                    Capital Invertido:
-                  </span>
-                  <span className='font-medium text-blue-900 dark:text-blue-100'>
-                    {formatCurrency(selectedInvestmentData.amount)}
-                  </span>
-                </div>
-
-                <div className='flex items-center justify-between'>
-                  <span className='text-sm text-blue-700 dark:text-blue-300 flex items-center gap-1'>
-                    <Calendar className='h-4 w-4' />
-                    Inicio:
-                  </span>
-                  <span className='font-medium text-blue-900 dark:text-blue-100'>
-                    {format(new Date(selectedInvestmentData.start_date), "dd 'de' MMMM, yyyy", { locale: es })}
-                  </span>
-                </div>
-
-                {selectedInvestmentData.maturity_date && (
-                  <div className='flex items-center justify-between'>
-                    <span className='text-sm text-blue-700 dark:text-blue-300 flex items-center gap-1'>
-                      <Calendar className='h-4 w-4' />
-                      Vencimiento:
-                    </span>
-                    <span className='font-medium text-blue-900 dark:text-blue-100'>
-                      {format(new Date(selectedInvestmentData.maturity_date), "dd 'de' MMMM, yyyy", { locale: es })}
-                    </span>
-                  </div>
-                )}
-
-                {selectedInvestmentData.annual_rate && (
-                  <div className='flex items-center justify-between'>
-                    <span className='text-sm text-blue-700 dark:text-blue-300 flex items-center gap-1'>
-                      <Percent className='h-4 w-4' />
-                      TNA:
-                    </span>
-                    <span className='font-medium text-blue-900 dark:text-blue-100'>
-                      {selectedInvestmentData.annual_rate}%
-                    </span>
-                  </div>
-                )}
-
-                {/* Currency specific info */}
-                {isCurrencyInvestment && selectedInvestmentData.currency && selectedInvestmentData.exchange_rate && (
-                  <>
-                    <div className='flex items-center justify-between'>
-                      <span className='text-sm text-blue-700 dark:text-blue-300'>
-                        Divisa:
-                      </span>
-                      <span className='font-medium text-blue-900 dark:text-blue-100'>
-                        {selectedInvestmentData.currency}
-                      </span>
-                    </div>
-                    <div className='flex items-center justify-between'>
-                      <span className='text-sm text-blue-700 dark:text-blue-300'>
-                        TC Compra:
-                      </span>
-                      <span className='font-medium text-blue-900 dark:text-blue-100'>
-                        {formatCurrency(selectedInvestmentData.exchange_rate)}
-                      </span>
-                    </div>
-                    <div className='flex items-center justify-between'>
-                      <span className='text-sm text-blue-700 dark:text-blue-300'>
-                        Unidades Disponibles:
-                      </span>
-                      <span className='font-bold text-emerald-600 dark:text-emerald-400'>
-                        {totalCurrencyUnits.toLocaleString('es-AR', { minimumFractionDigits: 2 })} {selectedInvestmentData.currency}
-                      </span>
-                    </div>
-                  </>
-                )}
-
-                {!isCurrencyInvestment && selectedInvestmentData.estimated_return > 0 && (
-                  <div className='pt-3 border-t border-blue-200 dark:border-blue-800'>
-                    <div className='flex items-center justify-between text-sm'>
-                      <span className='text-blue-700 dark:text-blue-300'>
-                        Ganancia estimada:
-                      </span>
-                      <span className='font-semibold text-green-600 dark:text-green-400'>
-                        +{formatCurrency(selectedInvestmentData.estimated_return)}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                <div className='text-xs text-blue-600 dark:text-blue-400'>
-                  Días transcurridos: {differenceInDays(new Date(), new Date(selectedInvestmentData.start_date))}
-                </div>
+                <NumericInput
+                  id='units-to-sell'
+                  placeholder={`Máx: ${totalCurrencyUnits.toFixed(2)}`}
+                  value={unitsToSell}
+                  onChange={(e) => {
+                    const value = Number.parseFloat(e.target.value);
+                    if (value > totalCurrencyUnits) {
+                      setUnitsToSell(totalCurrencyUnits.toFixed(2));
+                    } else {
+                      setUnitsToSell(e.target.value);
+                    }
+                  }}
+                  max={totalCurrencyUnits}
+                  required
+                />
               </div>
-            </CardContent>
-          </Card>
-        )}
 
-        {/* Currency Investment Liquidation Form */}
-        {selectedInvestment && isCurrencyInvestment && selectedInvestmentData && (
-          <div className='space-y-4'>
-            <div className='space-y-2'>
-              <div className='flex items-center justify-between'>
-                <Label htmlFor='units-to-sell'>Cantidad de {selectedInvestmentData.currency} a vender</Label>
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='sm'
-                  onClick={handleSetAllUnits}
-                  className='text-xs'
-                >
-                  Vender todo
-                </Button>
-              </div>
-              <NumericInput
-                id='units-to-sell'
-                placeholder={`Máx: ${totalCurrencyUnits.toFixed(2)}`}
-                value={unitsToSell}
-                onChange={(e) => {
-                  const value = Number.parseFloat(e.target.value);
-                  if (value > totalCurrencyUnits) {
-                    setUnitsToSell(totalCurrencyUnits.toFixed(2));
-                  } else {
-                    setUnitsToSell(e.target.value);
-                  }
+              <RateInput
+                currency={heldCurrency}
+                value={{ rate: sellExchangeRate, rateSource: sellRateSource }}
+                onChange={(next) => {
+                  setSellExchangeRate(next.rate);
+                  setSellRateSource(next.rateSource);
                 }}
-                max={totalCurrencyUnits}
-                required
-              />
-            </div>
-
-            <RateInput
-              currency={heldCurrency}
-              value={{ rate: sellExchangeRate, rateSource: sellRateSource }}
-              onChange={(next) => {
-                setSellExchangeRate(next.rate);
-                setSellRateSource(next.rateSource);
-              }}
-              date={today}
-              amount={null}
-              idPrefix='sell'
-              autoFetch={isSupportedCurrency(heldCurrency)}
-              hideEquivalent
-            />
-
-            {unitsToSell && effectiveSellRate && Number.parseFloat(effectiveSellRate) > 0 && Number.parseFloat(unitsToSell) > 0 && (
-              <Card className={`${currencyReturn >= 0 ? 'bg-green-50 dark:bg-green-950 border-green-200 dark:border-green-800' : 'bg-red-50 dark:bg-red-950 border-red-200 dark:border-red-800'}`}>
-                <CardContent className='pt-4'>
-                  <div className='space-y-2'>
-                    <div className='flex items-center justify-between text-sm'>
-                      <span className={currencyReturn >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}>
-                        Vendiendo:
-                      </span>
-                      <span className={`font-medium ${currencyReturn >= 0 ? 'text-green-900 dark:text-green-100' : 'text-red-900 dark:text-red-100'}`}>
-                        {Number.parseFloat(unitsToSell).toLocaleString('es-AR', { minimumFractionDigits: 2 })} {selectedInvestmentData.currency}
-                      </span>
-                    </div>
-                    <div className='flex items-center justify-between text-sm'>
-                      <span className={currencyReturn >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}>
-                        Costo proporcional:
-                      </span>
-                      <span className={`font-medium ${currencyReturn >= 0 ? 'text-green-900 dark:text-green-100' : 'text-red-900 dark:text-red-100'}`}>
-                        {formatCurrency(proportionalCost)}
-                      </span>
-                    </div>
-                    <div className='flex items-center justify-between text-sm'>
-                      <span className={currencyReturn >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}>
-                        Monto a recibir:
-                      </span>
-                      <span className={`font-medium ${currencyReturn >= 0 ? 'text-green-900 dark:text-green-100' : 'text-red-900 dark:text-red-100'}`}>
-                        {formatCurrency(currencySaleAmount)}
-                      </span>
-                    </div>
-                    <div className='pt-2 border-t border-current opacity-20' />
-                    <div className='flex items-center justify-between'>
-                      <span className={`font-semibold ${currencyReturn >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}`}>
-                        {currencyReturn >= 0 ? 'Ganancia:' : 'Pérdida:'}
-                      </span>
-                      <span className={`font-bold text-xl ${currencyReturn >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                        {currencyReturn >= 0 ? '+' : ''}{formatCurrency(currencyReturn)}
-                      </span>
-                    </div>
-                    <div className='flex items-center justify-between text-xs'>
-                      <span className={currencyReturn >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
-                        Variación TC:
-                      </span>
-                      <span className={`font-medium ${currencyReturn >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                        {(((Number.parseFloat(effectiveSellRate) - (selectedInvestmentData.exchange_rate || 0)) / (selectedInvestmentData.exchange_rate || 1)) * 100).toFixed(2)}%
-                      </span>
-                    </div>
-                    {/* Show remaining units if partial sale */}
-                    {Number.parseFloat(unitsToSell) < totalCurrencyUnits && (
-                      <>
-                        <div className='pt-2 border-t border-current opacity-20' />
-                        <div className='flex items-center justify-between text-sm bg-blue-100 dark:bg-blue-900 p-2 rounded'>
-                          <span className='text-blue-700 dark:text-blue-300 font-medium'>
-                            Unidades restantes:
-                          </span>
-                          <span className='font-bold text-blue-900 dark:text-blue-100'>
-                            {(totalCurrencyUnits - Number.parseFloat(unitsToSell)).toLocaleString('es-AR', { minimumFractionDigits: 2 })} {selectedInvestmentData.currency}
-                          </span>
-                        </div>
-                        <p className='text-xs text-blue-600 dark:text-blue-400 text-center'>
-                          La inversión permanecerá activa con las unidades restantes
-                        </p>
-                      </>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        )}
-
-        {/* Regular Investment Liquidation Form */}
-        {selectedInvestment && !isCurrencyInvestment && selectedInvestmentData && (
-          <div className='space-y-4'>
-            <div className='space-y-2'>
-              <AmountWithCurrencyInput
-                idPrefix='total-received'
-                label='Monto Total Recibido'
-                value={received}
-                onChange={setReceived}
                 date={today}
+                amount={null}
+                idPrefix='sell'
+                autoFetch={isSupportedCurrency(heldCurrency)}
+                hideEquivalent
               />
-              <p className='text-xs text-gray-500'>
-                Ingresa el monto total que recibiste (capital + intereses/ganancias)
-              </p>
-            </div>
 
-            {receivedFields && receivedFields.original_amount > 0 && (
-              <Card className={`${regularReturn >= 0 ? 'bg-green-50 dark:bg-green-950 border-green-200 dark:border-green-800' : 'bg-red-50 dark:bg-red-950 border-red-200 dark:border-red-800'}`}>
-                <CardContent className='pt-4'>
-                  <div className='space-y-2'>
-                    <div className='flex items-center justify-between text-sm'>
-                      <span className={regularReturn >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}>
-                        Capital invertido:
-                      </span>
-                      <span className={`font-medium ${regularReturn >= 0 ? 'text-green-900 dark:text-green-100' : 'text-red-900 dark:text-red-100'}`}>
-                        {formatCurrency(selectedInvestmentData.amount)}
-                      </span>
-                    </div>
-                    <div className='flex items-center justify-between text-sm'>
-                      <span className={regularReturn >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}>
-                        Total recibido:
-                      </span>
-                      <span className={`font-medium ${regularReturn >= 0 ? 'text-green-900 dark:text-green-100' : 'text-red-900 dark:text-red-100'}`}>
-                        {formatCurrency(receivedBase)}
-                      </span>
-                    </div>
-                    <div className='pt-2 border-t border-current opacity-20' />
-                    <div className='flex items-center justify-between'>
-                      <span className={`font-semibold ${regularReturn >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}`}>
-                        {regularReturn >= 0 ? 'Ganancia:' : 'Pérdida:'}
-                      </span>
-                      <span className={`font-bold text-xl ${regularReturn >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                        {regularReturn >= 0 ? '+' : ''}{formatCurrency(regularReturn)}
-                      </span>
-                    </div>
-                    {selectedInvestmentData.estimated_return > 0 && (
-                      <div className='flex items-center justify-between text-xs'>
-                        <span className={regularReturn >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}>
-                          vs Estimado:
+              {unitsToSell && effectiveSellRate && Number.parseFloat(effectiveSellRate) > 0 && Number.parseFloat(unitsToSell) > 0 && (
+                <div className='space-y-2 rounded-md bg-muted p-4'>
+                  <div className='flex items-center justify-between gap-3 text-sm'>
+                    <span className='text-muted-foreground'>
+                      Vendiendo:
+                    </span>
+                    <span className='font-medium text-foreground tabular-nums'>
+                      {Number.parseFloat(unitsToSell).toLocaleString('es-AR', { minimumFractionDigits: 2 })} {selectedInvestmentData.currency}
+                    </span>
+                  </div>
+                  <div className='flex items-center justify-between gap-3 text-sm'>
+                    <span className='text-muted-foreground'>
+                      Costo proporcional:
+                    </span>
+                    <span className='font-medium text-foreground tabular-nums'>
+                      {formatCurrency(proportionalCost)}
+                    </span>
+                  </div>
+                  <div className='flex items-center justify-between gap-3 text-sm'>
+                    <span className='text-muted-foreground'>
+                      Monto a recibir:
+                    </span>
+                    <span className='font-medium text-foreground tabular-nums'>
+                      {formatCurrency(currencySaleAmount)}
+                    </span>
+                  </div>
+                  <div className='border-t' />
+                  <div className='flex items-center justify-between gap-3'>
+                    <span className='font-semibold text-foreground'>
+                      {currencyReturn >= 0 ? 'Ganancia:' : 'Pérdida:'}
+                    </span>
+                    <span className={`text-headline-sm tabular-nums ${currencyReturn >= 0 ? 'text-success' : 'text-destructive'}`}>
+                      {currencyReturn >= 0 ? '+' : ''}{formatCurrency(currencyReturn)}
+                    </span>
+                  </div>
+                  <div className='flex items-center justify-between gap-3 text-label'>
+                    <span className='text-muted-foreground'>
+                      Variación TC:
+                    </span>
+                    <span className={`tabular-nums ${currencyReturn >= 0 ? 'text-success' : 'text-destructive'}`}>
+                      {(((Number.parseFloat(effectiveSellRate) - (selectedInvestmentData.exchange_rate || 0)) / (selectedInvestmentData.exchange_rate || 1)) * 100).toFixed(2)}%
+                    </span>
+                  </div>
+                  {/* Show remaining units if partial sale */}
+                  {Number.parseFloat(unitsToSell) < totalCurrencyUnits && (
+                    <>
+                      <div className='border-t' />
+                      <div className='flex items-center justify-between gap-3 rounded-md bg-card p-2 text-sm'>
+                        <span className='font-medium text-muted-foreground'>
+                          Unidades restantes:
                         </span>
-                        <span className={`font-medium ${regularReturn >= selectedInvestmentData.estimated_return ? 'text-green-600' : 'text-amber-600'}`}>
-                          {regularReturn >= selectedInvestmentData.estimated_return ? '+' : ''}
-                          {formatCurrency((regularReturn - selectedInvestmentData.estimated_return))}
+                        <span className='font-semibold text-foreground tabular-nums'>
+                          {(totalCurrencyUnits - Number.parseFloat(unitsToSell)).toLocaleString('es-AR', { minimumFractionDigits: 2 })} {selectedInvestmentData.currency}
                         </span>
                       </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        )}
+                      <p className='text-center text-label text-muted-foreground'>
+                        La inversión permanecerá activa con las unidades restantes
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
-        <Button
-          onClick={handleLiquidate}
-          disabled={
-            !selectedInvestment ||
-            (isCurrencyInvestment
-              ? (!unitsToSell || !effectiveSellRate || Number.parseFloat(unitsToSell) <= 0)
-              : (!receivedFields || receivedFields.original_amount <= 0)
-            )
-          }
-          className='w-full bg-green-600 hover:bg-green-700'
-        >
-          <TrendingUp className='h-4 w-4 mr-2' />
-          {isCurrencyInvestment && unitsToSell && Number.parseFloat(unitsToSell) < totalCurrencyUnits
-            ? 'Vender Parcialmente y Registrar Diferencia'
-            : 'Liquidar Inversión y Registrar Diferencia'
-          }
-        </Button>
+          {/* Regular Investment Liquidation Form */}
+          {selectedInvestment && !isCurrencyInvestment && selectedInvestmentData && (
+            <div className='space-y-4'>
+              <div className='space-y-2'>
+                <AmountWithCurrencyInput
+                  idPrefix='total-received'
+                  label='Monto Total Recibido'
+                  value={received}
+                  onChange={setReceived}
+                  date={today}
+                />
+                <p className='text-label text-muted-foreground'>
+                  Ingresa el monto total que recibiste (capital + intereses/ganancias)
+                </p>
+              </div>
+
+              {receivedFields && receivedFields.original_amount > 0 && (
+                <div className='space-y-2 rounded-md bg-muted p-4'>
+                  <div className='flex items-center justify-between gap-3 text-sm'>
+                    <span className='text-muted-foreground'>
+                      Capital invertido:
+                    </span>
+                    <span className='font-medium text-foreground tabular-nums'>
+                      {formatCurrency(selectedInvestmentData.amount)}
+                    </span>
+                  </div>
+                  <div className='flex items-center justify-between gap-3 text-sm'>
+                    <span className='text-muted-foreground'>
+                      Total recibido:
+                    </span>
+                    <span className='font-medium text-foreground tabular-nums'>
+                      {formatCurrency(receivedBase)}
+                    </span>
+                  </div>
+                  <div className='border-t' />
+                  <div className='flex items-center justify-between gap-3'>
+                    <span className='font-semibold text-foreground'>
+                      {regularReturn >= 0 ? 'Ganancia:' : 'Pérdida:'}
+                    </span>
+                    <span className={`text-headline-sm tabular-nums ${regularReturn >= 0 ? 'text-success' : 'text-destructive'}`}>
+                      {regularReturn >= 0 ? '+' : ''}{formatCurrency(regularReturn)}
+                    </span>
+                  </div>
+                  {selectedInvestmentData.estimated_return > 0 && (
+                    <div className='flex items-center justify-between gap-3 text-label'>
+                      <span className='text-muted-foreground'>
+                        vs Estimado:
+                      </span>
+                      <span className={`tabular-nums ${regularReturn >= selectedInvestmentData.estimated_return ? 'text-success' : 'text-warning'}`}>
+                        {regularReturn >= selectedInvestmentData.estimated_return ? '+' : ''}
+                        {formatCurrency((regularReturn - selectedInvestmentData.estimated_return))}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <Button
+            onClick={handleLiquidate}
+            disabled={
+              !selectedInvestment ||
+              (isCurrencyInvestment
+                ? (!unitsToSell || !effectiveSellRate || Number.parseFloat(unitsToSell) <= 0)
+                : (!receivedFields || receivedFields.original_amount <= 0)
+              )
+            }
+            size='lg'
+            className='h-auto min-h-12 w-full whitespace-normal py-3'
+          >
+            <TrendingUp className='h-4 w-4' />
+            {isCurrencyInvestment && unitsToSell && Number.parseFloat(unitsToSell) < totalCurrencyUnits
+              ? 'Vender Parcialmente y Registrar Diferencia'
+              : 'Liquidar Inversión y Registrar Diferencia'
+            }
+          </Button>
+        </div>
       </div>
     </div>
   );

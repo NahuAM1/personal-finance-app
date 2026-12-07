@@ -1,16 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
@@ -38,6 +32,7 @@ import type { Investment } from '@/types/database';
 import { TrendingUp, Calendar, DollarSign, CheckCircle2, Clock, Percent, Trash2, Edit2 } from 'lucide-react';
 import { useCurrency } from '@/hooks/use-currency';
 import { OriginalAmount } from '@/components/currency/original-amount';
+import { cn } from '@/lib/utils';
 
 interface InvestmentsOverviewProps {
   investments: Investment[];
@@ -71,18 +66,92 @@ const cryptoIcons: Record<string, string> = {
   USDC: 'https://etoro-cdn.etorostatic.com/market-avatars/100444/150x150.png',
 };
 
-const investmentTypeColors: Record<string, string> = {
-  plazo_fijo: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-  fci: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-  bonos: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-  acciones: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
-  crypto: 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200',
-  letras: 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200',
-  cedears: 'bg-pink-100 text-pink-800 dark:bg-pink-900 dark:text-pink-200',
-  cauciones: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200',
-  fondos_comunes_inversion: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900 dark:text-cyan-200',
-  compra_divisas: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200',
-};
+// Allocation donut colors: one chart token per slice, legend dots use the matching background.
+const allocationStrokes = ['stroke-chart-1', 'stroke-chart-2', 'stroke-chart-3', 'stroke-chart-4', 'stroke-chart-5'];
+const allocationDots = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3', 'bg-chart-4', 'bg-chart-5'];
+const ALLOCATION_SLICES = allocationStrokes.length;
+
+/** Maturity figures of one investment, computed exactly as the former card did. */
+function getMaturityInfo(investment: Investment) {
+  const daysElapsed = differenceInDays(
+    new Date(),
+    new Date(investment.start_date)
+  );
+  const isMatured = investment.maturity_date
+    ? isPast(new Date(investment.maturity_date)) && !isToday(new Date(investment.maturity_date))
+    : false;
+  const daysUntilMaturity = investment.maturity_date
+    ? differenceInDays(new Date(investment.maturity_date), new Date())
+    : null;
+
+  const totalDays = investment.maturity_date
+    ? differenceInDays(
+        new Date(investment.maturity_date),
+        new Date(investment.start_date)
+      )
+    : null;
+  const progressPercentage =
+    totalDays && totalDays > 0 ? Math.min((daysElapsed / totalDays) * 100, 100) : 0;
+
+  return { daysElapsed, isMatured, daysUntilMaturity, totalDays, progressPercentage };
+}
+
+function getMaturityMessage(daysUntilMaturity: number, isMatured: boolean) {
+  return daysUntilMaturity > 0
+    ? `Faltan ${daysUntilMaturity} días para el vencimiento`
+    : isMatured
+    ? '¡Ya venció! Puedes liquidarla'
+    : 'Vence hoy';
+}
+
+function StatusBadge({ investment, isMatured }: { investment: Investment; isMatured: boolean }) {
+  if (investment.is_liquidated) {
+    return (
+      <Badge variant='success'>
+        <CheckCircle2 className='h-3 w-3' />
+        Liquidada
+      </Badge>
+    );
+  }
+  if (isMatured) {
+    return (
+      <Badge variant='warning'>
+        <TrendingUp className='h-3 w-3' />
+        Vencida
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant='secondary'>
+      <Clock className='h-3 w-3' />
+      Activa
+    </Badge>
+  );
+}
+
+function HoldingIcon({ investment }: { investment: Investment }) {
+  if (investment.investment_type === 'crypto' && investment.currency && cryptoIcons[investment.currency]) {
+    return (
+      <img
+        src={cryptoIcons[investment.currency]}
+        alt={investment.currency}
+        className='h-10 w-10 shrink-0 rounded-full'
+      />
+    );
+  }
+  const Icon = investment.investment_type === 'compra_divisas' ? DollarSign : TrendingUp;
+  return (
+    <span
+      className={cn(
+        'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
+        investment.is_liquidated ? 'bg-muted text-muted-foreground' : 'bg-brand-soft text-primary'
+      )}
+      aria-hidden='true'
+    >
+      <Icon className='h-5 w-5' />
+    </span>
+  );
+}
 
 export function InvestmentsOverview({ investments, onDelete, onUpdate }: InvestmentsOverviewProps) {
   const { baseCurrency, format: formatCurrency } = useCurrency();
@@ -155,13 +224,15 @@ export function InvestmentsOverview({ investments, onDelete, onUpdate }: Investm
   if (investments.length === 0) {
     return (
       <Card>
-        <CardContent className='pt-6'>
-          <div className='text-center py-12'>
-            <TrendingUp className='h-16 w-16 text-gray-400 dark:text-gray-600 mx-auto mb-4' />
-            <h3 className='text-lg font-semibold text-gray-700 dark:text-gray-300 mb-2'>
+        <CardContent className='pt-4 sm:pt-5'>
+          <div className='flex flex-col items-center py-12 text-center'>
+            <span className='mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted text-muted-foreground'>
+              <TrendingUp className='h-8 w-8' />
+            </span>
+            <h3 className='mb-2 text-title text-foreground'>
               No hay inversiones registradas
             </h3>
-            <p className='text-gray-500 dark:text-gray-400'>
+            <p className='text-sm text-muted-foreground'>
               Las inversiones aparecerán aquí
             </p>
           </div>
@@ -178,151 +249,226 @@ export function InvestmentsOverview({ investments, onDelete, onUpdate }: Investm
     0
   );
 
+  // Allocation of the active capital by investment type (presentation only). The
+  // chart has five color tokens, so the smallest types are grouped into "Otros".
+  const allocationByType = Object.entries(
+    activeInvestments.reduce<Record<string, number>>((acc, inv) => {
+      acc[inv.investment_type] = (acc[inv.investment_type] ?? 0) + inv.amount;
+      return acc;
+    }, {})
+  ).sort((a, b) => b[1] - a[1]);
+  const allocation =
+    allocationByType.length > ALLOCATION_SLICES
+      ? [
+          ...allocationByType.slice(0, ALLOCATION_SLICES - 1).map(([type, value]) => ({
+            label: investmentTypeLabels[type] ?? type,
+            value,
+          })),
+          {
+            label: 'Otros',
+            value: allocationByType
+              .slice(ALLOCATION_SLICES - 1)
+              .reduce((sum, [, value]) => sum + value, 0),
+          },
+        ]
+      : allocationByType.map(([type, value]) => ({
+          label: investmentTypeLabels[type] ?? type,
+          value,
+        }));
+  const allocationSlices = allocation.reduce<
+    { label: string; percent: number; offset: number }[]
+  >((slices, item) => {
+    const percent = totalInvested > 0 ? (item.value / totalInvested) * 100 : 0;
+    const previous = slices[slices.length - 1];
+    const offset = previous ? previous.offset + previous.percent : 0;
+    return [...slices, { label: item.label, percent, offset }];
+  }, []);
+
+  /** Gain or loss line of an investment, with the same copy the former card used. */
+  const getReturnSummary = (investment: Investment) => {
+    if (investment.investment_type === 'compra_divisas' && investment.currency && investment.exchange_rate) {
+      if (!investment.is_liquidated) return null;
+      const actualReturn = investment.actual_return || 0;
+      return {
+        label: actualReturn >= 0 ? 'Ganancia' : 'Pérdida',
+        text: `${actualReturn >= 0 ? '+' : ''}${formatCurrency(actualReturn)}`,
+        positive: actualReturn >= 0,
+      };
+    }
+    const value = investment.is_liquidated ? investment.actual_return || 0 : investment.estimated_return;
+    return {
+      label: investment.is_liquidated ? 'Ganancia Real' : 'Ganancia Est.',
+      text: `+${formatCurrency(value)}`,
+      positive: value >= 0,
+    };
+  };
+
+  /** Bottom-line total of an investment, with the same rules the former card used. */
+  const getTotalSummary = (investment: Investment) => {
+    if (investment.investment_type === 'compra_divisas' && investment.is_liquidated) {
+      const value = investment.amount + (investment.actual_return || 0);
+      return {
+        label: 'Total Liquidado:',
+        value,
+        tone: value >= investment.amount ? 'text-success' : 'text-destructive',
+      };
+    }
+    if (investment.investment_type === 'compra_divisas') {
+      return { label: 'Capital Invertido:', value: investment.amount, tone: 'text-foreground' };
+    }
+    return {
+      label: `Total ${investment.is_liquidated ? 'Liquidado' : 'Esperado'}:`,
+      value: investment.amount + (investment.is_liquidated ? investment.actual_return || 0 : investment.estimated_return),
+      tone: 'text-foreground',
+    };
+  };
+
+  const isCurrencyHolding = (investment: Investment) =>
+    Boolean(investment.investment_type === 'compra_divisas' && investment.currency && investment.exchange_rate);
+
+  const renderInvestedAmount = (investment: Investment) => (
+    <>
+      {formatCurrency(investment.amount)}
+      {investment.investment_type !== 'compra_divisas' && investment.investment_type !== 'crypto' && (
+        <OriginalAmount originalAmount={investment.original_amount} currency={investment.currency} />
+      )}
+    </>
+  );
+
+  const renderActions = (investment: Investment) =>
+    !investment.is_liquidated && (
+      <div className='flex shrink-0 items-center'>
+        <Button
+          variant='ghost'
+          size='icon'
+          aria-label='Editar'
+          onClick={() => handleEditClick(investment)}
+        >
+          <Edit2 className='h-4 w-4' />
+        </Button>
+        <Button
+          variant='ghost'
+          size='icon'
+          aria-label='Eliminar'
+          onClick={() => handleDeleteClick(investment)}
+        >
+          <Trash2 className='h-4 w-4 text-destructive' />
+        </Button>
+      </div>
+    );
+
   return (
     <div className='space-y-4'>
-      <Card>
-        <CardHeader>
-          <CardTitle>Portafolio de Inversiones</CardTitle>
-          <CardDescription>
-            Visualiza todas tus inversiones activas y liquidadas
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <div className='space-y-1'>
+        <h2 className='text-headline text-foreground'>Portafolio de Inversiones</h2>
+        <p className='text-sm text-muted-foreground'>
+          Visualiza todas tus inversiones activas y liquidadas
+        </p>
+      </div>
 
-      {/* Summary Card */}
+      {/* Portfolio summary: hero amount next to the allocation donut */}
       {activeInvestments.length > 0 && (
-        <Card className='bg-gradient-to-r from-green-50 to-blue-50 dark:from-green-950 dark:to-blue-950 border-green-200 dark:border-green-800'>
-          <CardContent className='pt-6'>
-            <div className='grid grid-cols-3 gap-4'>
-              <div className='text-center'>
-                <div className='text-sm text-gray-600 dark:text-gray-400 mb-1'>
-                  Inversiones Activas
-                </div>
-                <div className='text-sm md:text-2xl text-2xl font-bold text-gray-900 dark:text-gray-100'>
-                  {activeInvestments.length}
-                </div>
-              </div>
-              <div className='text-center'>
-                <div className='text-sm text-gray-600 dark:text-gray-400 mb-1'>
+        <Card>
+          <CardContent className='grid gap-6 pt-4 sm:pt-5 lg:grid-cols-2'>
+            <div className='flex min-w-0 flex-col gap-4'>
+              <div className='min-w-0'>
+                <div className='text-label text-muted-foreground'>
                   Capital Invertido
                 </div>
-                <div className='text-sm md:text-2xl font-bold text-blue-600 dark:text-blue-400'>
+                <div className='mt-1 break-words text-display-mobile text-foreground tabular-nums lg:text-display'>
                   {formatCurrency(totalInvested)}
                 </div>
               </div>
-              <div className='text-center'>
-                <div className='text-sm text-gray-600 dark:text-gray-400 mb-1'>
-                  Ganancia Estimada
-                </div>
-                <div className='text-sm md:text-2xl font-bold text-green-600 dark:text-green-400'>
+              <div className='flex flex-wrap items-center gap-2'>
+                <Badge variant='success' className='tabular-nums'>
                   +{formatCurrency(totalEstimatedReturns)}
-                </div>
+                </Badge>
+                <span className='text-label text-muted-foreground'>
+                  Ganancia Estimada
+                </span>
               </div>
+              <div className='flex items-center justify-between gap-3 border-t pt-3'>
+                <span className='text-label text-muted-foreground'>
+                  Inversiones Activas
+                </span>
+                <span className='text-title-sm text-foreground tabular-nums'>
+                  {activeInvestments.length}
+                </span>
+              </div>
+            </div>
+
+            <div className='flex items-center gap-6 border-t pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0'>
+              <svg viewBox='0 0 36 36' className='h-24 w-24 shrink-0 -rotate-90 lg:h-32 lg:w-32' aria-hidden='true'>
+                <circle cx='18' cy='18' r='15.9155' fill='none' strokeWidth='4' className='stroke-muted' />
+                {allocationSlices.map((slice, index) =>
+                  slice.percent > 0 ? (
+                    <circle
+                      key={slice.label}
+                      cx='18'
+                      cy='18'
+                      r='15.9155'
+                      fill='none'
+                      strokeWidth='4'
+                      strokeDasharray={`${slice.percent} ${100 - slice.percent}`}
+                      strokeDashoffset={-slice.offset}
+                      className={allocationStrokes[index]}
+                    />
+                  ) : null
+                )}
+              </svg>
+              <ul className='min-w-0 flex-1 space-y-2'>
+                {allocationSlices.map((slice, index) => (
+                  <li key={slice.label} className='flex items-center justify-between gap-3'>
+                    <span className='flex min-w-0 items-center gap-2'>
+                      <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', allocationDots[index])} aria-hidden='true' />
+                      <span className='truncate text-sm text-foreground'>{slice.label}</span>
+                    </span>
+                    <span className='text-label text-foreground tabular-nums'>
+                      {Math.round(slice.percent)}%
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </CardContent>
         </Card>
       )}
 
-      <div className='grid gap-4 md:grid-cols-2'>
-        {sortedInvestments.map((investment) => {
-          const daysElapsed = differenceInDays(
-            new Date(),
-            new Date(investment.start_date)
-          );
-          const isMatured = investment.maturity_date
-            ? isPast(new Date(investment.maturity_date)) && !isToday(new Date(investment.maturity_date))
-            : false;
-          const daysUntilMaturity = investment.maturity_date
-            ? differenceInDays(new Date(investment.maturity_date), new Date())
-            : null;
+      {/* Holdings: mobile list */}
+      <Card className='md:hidden'>
+        <ul className='divide-y'>
+          {sortedInvestments.map((investment) => {
+            const { daysElapsed, isMatured, daysUntilMaturity, totalDays, progressPercentage } =
+              getMaturityInfo(investment);
+            const returnSummary = getReturnSummary(investment);
+            const totalSummary = getTotalSummary(investment);
 
-          const totalDays = investment.maturity_date
-            ? differenceInDays(
-                new Date(investment.maturity_date),
-                new Date(investment.start_date)
-              )
-            : null;
-          const progressPercentage =
-            totalDays && totalDays > 0 ? Math.min((daysElapsed / totalDays) * 100, 100) : 0;
-
-          return (
-            <Card
-              key={investment.id}
-              className={`${
-                investment.is_liquidated
-                  ? 'border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950'
-                  : isMatured
-                  ? 'border-amber-300 dark:border-amber-800'
-                  : ''
-              }`}
-            >
-              <CardHeader>
-                <div className='flex items-start justify-between gap-2'>
-                  <div className='flex-1'>
-                    <CardTitle className='text-lg mb-2 flex items-center gap-2'>
-                      {investment.investment_type === 'crypto' && investment.currency && cryptoIcons[investment.currency] && (
-                        <img
-                          src={cryptoIcons[investment.currency]}
-                          alt={investment.currency}
-                          className='w-7 h-7 rounded-full'
-                        />
-                      )}
+            return (
+              <li key={investment.id} className='space-y-3 px-4 py-4'>
+                <div className='flex items-start gap-3'>
+                  <HoldingIcon investment={investment} />
+                  <div className='min-w-0 flex-1'>
+                    <div className='break-words text-title-sm text-foreground'>
                       {investment.description}
-                    </CardTitle>
-                    <div className='flex items-center gap-2'>
-                      <Badge className={investmentTypeColors[investment.investment_type]}>
+                    </div>
+                    <div className='mt-1 flex flex-wrap items-center gap-2'>
+                      <span className='text-label text-muted-foreground'>
                         {investmentTypeLabels[investment.investment_type]}
-                      </Badge>
+                      </span>
+                      <StatusBadge investment={investment} isMatured={isMatured} />
                     </div>
                   </div>
-                  <div className='flex items-center gap-2'>
-                    {investment.is_liquidated ? (
-                      <Badge className='bg-green-600 hover:bg-green-700'>
-                        <CheckCircle2 className='h-3 w-3 mr-1' />
-                        Liquidada
-                      </Badge>
-                    ) : isMatured ? (
-                      <Badge className='bg-amber-600 hover:bg-amber-700'>
-                        <TrendingUp className='h-3 w-3 mr-1' />
-                        Vencida
-                      </Badge>
-                    ) : (
-                      <Badge variant='secondary'>
-                        <Clock className='h-3 w-3 mr-1' />
-                        Activa
-                      </Badge>
-                    )}
-                    {!investment.is_liquidated && (
-                      <>
-                        <Button
-                          variant='ghost'
-                          size='sm'
-                          onClick={() => handleEditClick(investment)}
-                        >
-                          <Edit2 className='h-4 w-4' />
-                        </Button>
-                        <Button
-                          variant='ghost'
-                          size='sm'
-                          onClick={() => handleDeleteClick(investment)}
-                        >
-                          <Trash2 className='h-4 w-4 text-red-600' />
-                        </Button>
-                      </>
-                    )}
-                  </div>
+                  {renderActions(investment)}
                 </div>
-              </CardHeader>
 
-              <CardContent className='space-y-4'>
                 {/* Progress bar for maturity */}
                 {investment.maturity_date && !investment.is_liquidated && (
                   <div className='space-y-2'>
-                    <div className='flex items-center justify-between text-sm'>
-                      <span className='text-gray-600 dark:text-gray-400'>
+                    <div className='flex items-center justify-between text-label'>
+                      <span className='text-muted-foreground'>
                         Progreso
                       </span>
-                      <span className='font-semibold'>
+                      <span className='text-foreground tabular-nums'>
                         {daysElapsed} / {totalDays} días
                       </span>
                     </div>
@@ -331,169 +477,280 @@ export function InvestmentsOverview({ investments, onDelete, onUpdate }: Investm
                 )}
 
                 {/* Financial details */}
-                {investment.investment_type === 'compra_divisas' && investment.currency && investment.exchange_rate ? (
-                  <div className='space-y-3'>
-                    {/* Currency info grid */}
-                    <div className='grid grid-cols-2 gap-3 text-sm'>
-                      <div className='p-3 bg-blue-100 dark:bg-blue-900 rounded'>
-                        <div className='text-xs text-blue-700 dark:text-blue-300 mb-1'>
+                <div className='grid grid-cols-2 gap-2'>
+                  {isCurrencyHolding(investment) ? (
+                    <>
+                      <div className='min-w-0 rounded-md bg-muted p-3'>
+                        <div className='mb-1 text-label text-muted-foreground'>
                           Invertido ({baseCurrency})
                         </div>
-                        <div className='font-bold text-blue-900 dark:text-blue-100'>
-                          {formatCurrency(investment.amount)}
-                          {investment.investment_type !== 'compra_divisas' && investment.investment_type !== 'crypto' && (
-                            <OriginalAmount originalAmount={investment.original_amount} currency={investment.currency} />
-                          )}
+                        <div className='text-title-sm text-foreground tabular-nums'>
+                          {renderInvestedAmount(investment)}
                         </div>
                       </div>
-                      <div className='p-3 bg-emerald-100 dark:bg-emerald-900 rounded'>
-                        <div className='text-xs text-emerald-700 dark:text-emerald-300 mb-1'>
+                      <div className='min-w-0 rounded-md bg-muted p-3'>
+                        <div className='mb-1 text-label text-muted-foreground'>
                           Unidades {investment.currency}
                         </div>
-                        <div className='font-bold text-emerald-900 dark:text-emerald-100'>
+                        <div className='text-title-sm text-foreground tabular-nums'>
                           {(investment.amount / investment.exchange_rate).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
                         </div>
                       </div>
-                    </div>
-                    {/* Exchange rate info */}
-                    <div className='flex items-center justify-between p-2 bg-gray-100 dark:bg-gray-800 rounded text-sm'>
-                      <span className='text-gray-600 dark:text-gray-400 flex items-center gap-1'>
-                        <DollarSign className='h-3 w-3' />
-                        TC Compra:
-                      </span>
-                      <span className='font-semibold'>{formatCurrency(investment.exchange_rate)}</span>
-                    </div>
-                    {/* Show actual return if liquidated */}
-                    {investment.is_liquidated && (
-                      <div className={`p-3 rounded ${(investment.actual_return || 0) >= 0 ? 'bg-green-100 dark:bg-green-900' : 'bg-red-100 dark:bg-red-900'}`}>
-                        <div className={`text-xs mb-1 ${(investment.actual_return || 0) >= 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}`}>
-                          {(investment.actual_return || 0) >= 0 ? 'Ganancia' : 'Pérdida'}
-                        </div>
-                        <div className={`font-bold ${(investment.actual_return || 0) >= 0 ? 'text-green-800 dark:text-green-200' : 'text-red-800 dark:text-red-200'}`}>
-                          {(investment.actual_return || 0) >= 0 ? '+' : ''}{formatCurrency((investment.actual_return || 0))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className='grid grid-cols-2 gap-3 text-sm'>
-                    <div className='p-3 bg-blue-100 dark:bg-blue-900 rounded'>
-                      <div className='text-xs text-blue-700 dark:text-blue-300 mb-1'>
+                    </>
+                  ) : (
+                    <div className='min-w-0 rounded-md bg-muted p-3'>
+                      <div className='mb-1 text-label text-muted-foreground'>
                         Capital
                       </div>
-                      <div className='font-bold text-blue-900 dark:text-blue-100'>
+                      <div className='text-title-sm text-foreground tabular-nums'>
                         {formatCurrency(investment.amount)}
                       </div>
                     </div>
-                    <div className='p-3 bg-green-100 dark:bg-green-900 rounded'>
-                      <div className='text-xs text-green-700 dark:text-green-300 mb-1'>
-                        {investment.is_liquidated ? 'Ganancia Real' : 'Ganancia Est.'}
+                  )}
+                  {returnSummary && (
+                    <div className='min-w-0 rounded-md bg-muted p-3'>
+                      <div className='mb-1 text-label text-muted-foreground'>
+                        {returnSummary.label}
                       </div>
-                      <div className='font-bold text-green-800 dark:text-green-200'>
-                        +{formatCurrency((investment.is_liquidated ? investment.actual_return || 0 : investment.estimated_return))}
+                      <div
+                        className={cn(
+                          'text-title-sm tabular-nums',
+                          returnSummary.positive ? 'text-success' : 'text-destructive'
+                        )}
+                      >
+                        {returnSummary.text}
                       </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
 
-                {/* Dates */}
-                <div className='space-y-2 text-sm'>
-                  <div className='flex items-center justify-between'>
-                    <span className='text-gray-600 dark:text-gray-400 flex items-center gap-1'>
+                {/* Dates and rates */}
+                <dl className='space-y-2 text-sm'>
+                  {isCurrencyHolding(investment) && (
+                    <div className='flex items-center justify-between gap-3'>
+                      <dt className='flex items-center gap-1 text-muted-foreground'>
+                        <DollarSign className='h-3 w-3' />
+                        TC Compra:
+                      </dt>
+                      <dd className='font-medium text-foreground tabular-nums'>
+                        {formatCurrency(investment.exchange_rate)}
+                      </dd>
+                    </div>
+                  )}
+
+                  <div className='flex items-center justify-between gap-3'>
+                    <dt className='flex items-center gap-1 text-muted-foreground'>
                       <Calendar className='h-3 w-3' />
                       Inicio:
-                    </span>
-                    <span className='font-medium'>
+                    </dt>
+                    <dd className='font-medium text-foreground tabular-nums'>
                       {format(new Date(investment.start_date), 'dd/MM/yyyy')}
-                    </span>
+                    </dd>
                   </div>
 
                   {investment.maturity_date && (
-                    <div className='flex items-center justify-between'>
-                      <span className='text-gray-600 dark:text-gray-400 flex items-center gap-1'>
+                    <div className='flex items-center justify-between gap-3'>
+                      <dt className='flex items-center gap-1 text-muted-foreground'>
                         <Calendar className='h-3 w-3' />
                         {investment.is_liquidated ? 'Vencimiento:' : 'Vence:'}
-                      </span>
-                      <span className={`font-medium ${isMatured && !investment.is_liquidated ? 'text-amber-600 font-semibold' : ''}`}>
+                      </dt>
+                      <dd
+                        className={cn(
+                          'font-medium tabular-nums',
+                          isMatured && !investment.is_liquidated ? 'font-semibold text-warning' : 'text-foreground'
+                        )}
+                      >
                         {format(new Date(investment.maturity_date), 'dd/MM/yyyy')}
                         {isMatured && !investment.is_liquidated && ' ✓'}
-                      </span>
+                      </dd>
                     </div>
                   )}
 
                   {investment.is_liquidated && investment.liquidation_date && (
-                    <div className='flex items-center justify-between'>
-                      <span className='text-gray-600 dark:text-gray-400 flex items-center gap-1'>
+                    <div className='flex items-center justify-between gap-3'>
+                      <dt className='flex items-center gap-1 text-muted-foreground'>
                         <CheckCircle2 className='h-3 w-3' />
                         Liquidada:
-                      </span>
-                      <span className='font-medium text-green-600'>
+                      </dt>
+                      <dd className='font-medium text-success tabular-nums'>
                         {format(new Date(investment.liquidation_date), 'dd/MM/yyyy')}
-                      </span>
+                      </dd>
                     </div>
                   )}
-                </div>
 
-                {/* TNA if available */}
-                {investment.annual_rate && (
-                  <div className='flex items-center justify-between p-2 bg-gray-100 dark:bg-gray-800 rounded text-sm'>
-                    <span className='text-gray-600 dark:text-gray-400 flex items-center gap-1'>
-                      <Percent className='h-3 w-3' />
-                      TNA:
-                    </span>
-                    <span className='font-semibold'>{investment.annual_rate}%</span>
-                  </div>
-                )}
+                  {/* TNA if available */}
+                  {investment.annual_rate && (
+                    <div className='flex items-center justify-between gap-3'>
+                      <dt className='flex items-center gap-1 text-muted-foreground'>
+                        <Percent className='h-3 w-3' />
+                        TNA:
+                      </dt>
+                      <dd className='font-semibold text-foreground tabular-nums'>{investment.annual_rate}%</dd>
+                    </div>
+                  )}
+                </dl>
 
                 {/* Days until maturity for active investments */}
                 {!investment.is_liquidated && investment.maturity_date && daysUntilMaturity !== null && (
-                  <div className='text-center p-2 bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded'>
-                    <div className='text-sm text-blue-700 dark:text-blue-300'>
-                      {daysUntilMaturity > 0
-                        ? `Faltan ${daysUntilMaturity} días para el vencimiento`
-                        : isMatured
-                        ? '¡Ya venció! Puedes liquidarla'
-                        : 'Vence hoy'}
-                    </div>
+                  <div
+                    className={cn(
+                      'rounded-md px-3 py-2 text-center text-label',
+                      isMatured ? 'bg-warning-container text-warning-on-container' : 'bg-muted text-muted-foreground'
+                    )}
+                  >
+                    {getMaturityMessage(daysUntilMaturity, isMatured)}
                   </div>
                 )}
 
                 {/* Total return */}
-                <div className='pt-3 border-t border-gray-200 dark:border-gray-700'>
-                  {investment.investment_type === 'compra_divisas' && investment.is_liquidated ? (
-                    <div className='flex items-center justify-between'>
-                      <span className='text-sm font-semibold text-gray-700 dark:text-gray-300'>
-                        Total Liquidado:
-                      </span>
-                      <span className={`text-xl font-bold ${(investment.amount + (investment.actual_return || 0)) >= investment.amount ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                        {formatCurrency((investment.amount + (investment.actual_return || 0)))}
-                      </span>
-                    </div>
-                  ) : investment.investment_type === 'compra_divisas' ? (
-                    <div className='flex items-center justify-between'>
-                      <span className='text-sm font-semibold text-gray-700 dark:text-gray-300'>
-                        Capital Invertido:
-                      </span>
-                      <span className='text-xl font-bold text-gray-900 dark:text-gray-100'>
-                        {formatCurrency(investment.amount)}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className='flex items-center justify-between'>
-                      <span className='text-sm font-semibold text-gray-700 dark:text-gray-300'>
-                        Total {investment.is_liquidated ? 'Liquidado' : 'Esperado'}:
-                      </span>
-                      <span className='text-xl font-bold text-gray-900 dark:text-gray-100'>
-                        {formatCurrency((investment.amount + (investment.is_liquidated ? investment.actual_return || 0 : investment.estimated_return)))}
-                      </span>
-                    </div>
-                  )}
+                <div className='flex items-center justify-between gap-3 border-t pt-3'>
+                  <span className='text-sm font-semibold text-muted-foreground'>
+                    {totalSummary.label}
+                  </span>
+                  <span className={cn('text-headline-sm tabular-nums', totalSummary.tone)}>
+                    {formatCurrency(totalSummary.value)}
+                  </span>
                 </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+
+      {/* Holdings: desktop table */}
+      <Card className='hidden overflow-hidden md:block'>
+        <div className='overflow-x-auto'>
+          <table className='w-full text-sm'>
+            <thead className='border-b bg-muted text-label text-muted-foreground'>
+              <tr>
+                <th className='px-4 py-3 text-left font-medium'>Inversión</th>
+                <th className='px-4 py-3 text-left font-medium'>Vencimiento</th>
+                <th className='px-4 py-3 text-right font-medium'>TNA</th>
+                <th className='px-4 py-3 text-right font-medium'>Capital</th>
+                <th className='px-4 py-3 text-right font-medium'>Ganancia</th>
+                <th className='px-4 py-3 text-right font-medium'>Total</th>
+                <th className='px-2 py-3'>
+                  <span className='sr-only'>Acciones</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className='divide-y'>
+              {sortedInvestments.map((investment) => {
+                const { daysElapsed, isMatured, daysUntilMaturity, totalDays, progressPercentage } =
+                  getMaturityInfo(investment);
+                const returnSummary = getReturnSummary(investment);
+                const totalSummary = getTotalSummary(investment);
+
+                return (
+                  <tr key={investment.id} className='align-top transition-colors hover:bg-muted/50'>
+                    <td className='px-4 py-3'>
+                      <div className='flex items-start gap-3'>
+                        <HoldingIcon investment={investment} />
+                        <div className='min-w-0'>
+                          <div className='break-words text-title-sm text-foreground'>
+                            {investment.description}
+                          </div>
+                          <div className='mt-1 flex flex-wrap items-center gap-2'>
+                            <span className='text-label text-muted-foreground'>
+                              {investmentTypeLabels[investment.investment_type]}
+                            </span>
+                            <StatusBadge investment={investment} isMatured={isMatured} />
+                          </div>
+                          <div className='mt-1 text-label text-muted-foreground tabular-nums'>
+                            Inicio: {format(new Date(investment.start_date), 'dd/MM/yyyy')}
+                          </div>
+                          {isCurrencyHolding(investment) && (
+                            <div className='mt-1 text-label text-muted-foreground tabular-nums'>
+                              Unidades {investment.currency}:{' '}
+                              {(investment.amount / investment.exchange_rate).toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                              {' · '}TC Compra: {formatCurrency(investment.exchange_rate)}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className='px-4 py-3'>
+                      {investment.maturity_date ? (
+                        <div className='space-y-2'>
+                          <div
+                            className={cn(
+                              'font-medium tabular-nums',
+                              isMatured && !investment.is_liquidated ? 'font-semibold text-warning' : 'text-foreground'
+                            )}
+                          >
+                            {format(new Date(investment.maturity_date), 'dd/MM/yyyy')}
+                            {isMatured && !investment.is_liquidated && ' ✓'}
+                          </div>
+                          {!investment.is_liquidated && (
+                            <div className='w-32 space-y-1'>
+                              <Progress value={progressPercentage} className='h-1.5' />
+                              <div className='text-label text-muted-foreground tabular-nums'>
+                                {daysElapsed} / {totalDays} días
+                              </div>
+                            </div>
+                          )}
+                          {!investment.is_liquidated && daysUntilMaturity !== null && (
+                            <div
+                              className={cn(
+                                'text-label',
+                                isMatured ? 'text-warning' : 'text-muted-foreground'
+                              )}
+                            >
+                              {getMaturityMessage(daysUntilMaturity, isMatured)}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className='text-muted-foreground'>-</span>
+                      )}
+                      {investment.is_liquidated && investment.liquidation_date && (
+                        <div className='mt-1 text-label text-success tabular-nums'>
+                          Liquidada: {format(new Date(investment.liquidation_date), 'dd/MM/yyyy')}
+                        </div>
+                      )}
+                    </td>
+                    <td className='px-4 py-3 text-right tabular-nums'>
+                      {investment.annual_rate ? (
+                        <span className='font-semibold text-foreground'>{investment.annual_rate}%</span>
+                      ) : (
+                        <span className='text-muted-foreground'>-</span>
+                      )}
+                    </td>
+                    <td className='px-4 py-3 text-right font-medium text-foreground tabular-nums'>
+                      {isCurrencyHolding(investment)
+                        ? renderInvestedAmount(investment)
+                        : formatCurrency(investment.amount)}
+                    </td>
+                    <td className='px-4 py-3 text-right tabular-nums'>
+                      {returnSummary ? (
+                        <>
+                          <div
+                            className={cn(
+                              'font-semibold',
+                              returnSummary.positive ? 'text-success' : 'text-destructive'
+                            )}
+                          >
+                            {returnSummary.text}
+                          </div>
+                          <div className='text-label text-muted-foreground'>{returnSummary.label}</div>
+                        </>
+                      ) : (
+                        <span className='text-muted-foreground'>-</span>
+                      )}
+                    </td>
+                    <td className={cn('px-4 py-3 text-right text-title-sm tabular-nums', totalSummary.tone)}>
+                      {formatCurrency(totalSummary.value)}
+                    </td>
+                    <td className='px-2 py-1.5 text-right'>
+                      {renderActions(investment)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
@@ -510,7 +767,7 @@ export function InvestmentsOverview({ investments, onDelete, onUpdate }: Investm
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDelete}
-              className='bg-red-600 hover:bg-red-700'
+              className={buttonVariants({ variant: 'destructive' })}
             >
               Eliminar
             </AlertDialogAction>
@@ -546,7 +803,7 @@ export function InvestmentsOverview({ investments, onDelete, onUpdate }: Investm
               />
             </div>
 
-            <div className='grid grid-cols-2 gap-4'>
+            <div className='grid gap-4 sm:grid-cols-2'>
               <div className='space-y-2'>
                 <Label htmlFor='edit-rate'>TNA %</Label>
                 <NumericInput
@@ -571,7 +828,7 @@ export function InvestmentsOverview({ investments, onDelete, onUpdate }: Investm
             <Button variant='outline' onClick={() => setEditDialogOpen(false)}>
               Cancelar
             </Button>
-            <Button onClick={confirmEdit} className='bg-blue-600 hover:bg-blue-700'>
+            <Button onClick={confirmEdit}>
               Guardar Cambios
             </Button>
           </DialogFooter>
