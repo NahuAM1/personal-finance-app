@@ -1,6 +1,6 @@
 'use client';
 
-import { differenceInDays, format, isPast, isToday } from 'date-fns';
+import { differenceInCalendarDays, format, parseISO, startOfToday } from 'date-fns';
 import { Calendar, CheckCircle2, Clock, DollarSign, Percent, TrendingUp } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
@@ -22,17 +22,19 @@ const cryptoIcons: Record<string, string> = {
   USDC: 'https://etoro-cdn.etorostatic.com/market-avatars/100444/150x150.png',
 };
 
-/** Maturity figures of one investment, computed exactly as the former card did. */
+/**
+ * Maturity figures of one investment. Dates are read as local calendar days (parseISO), like the
+ * holdings row, so a holding due today is not shown as past due and both show the same day.
+ */
 function getMaturityInfo(investment: Investment) {
-  const daysElapsed = differenceInDays(new Date(), new Date(investment.start_date));
-  const isMatured = investment.maturity_date
-    ? isPast(new Date(investment.maturity_date)) && !isToday(new Date(investment.maturity_date))
-    : false;
+  const today = startOfToday();
+  const daysElapsed = differenceInCalendarDays(today, parseISO(investment.start_date));
   const daysUntilMaturity = investment.maturity_date
-    ? differenceInDays(new Date(investment.maturity_date), new Date())
+    ? differenceInCalendarDays(parseISO(investment.maturity_date), today)
     : null;
+  const isMatured = daysUntilMaturity !== null && daysUntilMaturity < 0;
   const totalDays = investment.maturity_date
-    ? differenceInDays(new Date(investment.maturity_date), new Date(investment.start_date))
+    ? differenceInCalendarDays(parseISO(investment.maturity_date), parseISO(investment.start_date))
     : null;
   const progressPercentage = totalDays && totalDays > 0 ? Math.min((daysElapsed / totalDays) * 100, 100) : 0;
 
@@ -214,7 +216,7 @@ export function HoldingDetail({ investment }: { investment: Investment }) {
             Inicio:
           </dt>
           <dd className='font-medium text-foreground tabular-nums'>
-            {format(new Date(investment.start_date), 'dd/MM/yyyy')}
+            {format(parseISO(investment.start_date), 'dd/MM/yyyy')}
           </dd>
         </div>
 
@@ -230,7 +232,7 @@ export function HoldingDetail({ investment }: { investment: Investment }) {
                 isMatured && !investment.is_liquidated ? 'font-semibold text-warning' : 'text-foreground'
               )}
             >
-              {format(new Date(investment.maturity_date), 'dd/MM/yyyy')}
+              {format(parseISO(investment.maturity_date), 'dd/MM/yyyy')}
               {isMatured && !investment.is_liquidated && ' ✓'}
             </dd>
           </div>
@@ -243,7 +245,7 @@ export function HoldingDetail({ investment }: { investment: Investment }) {
               Liquidada:
             </dt>
             <dd className='font-medium text-success tabular-nums'>
-              {format(new Date(investment.liquidation_date), 'dd/MM/yyyy')}
+              {format(parseISO(investment.liquidation_date), 'dd/MM/yyyy')}
             </dd>
           </div>
         )}
