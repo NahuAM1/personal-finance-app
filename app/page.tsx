@@ -818,6 +818,9 @@ function FinanceAppContent() {
               loans={loans}
               loanPayments={loanPayments}
               services={services}
+              onQuickAction={(action) => handleTabChange(action === 'pay-installment' ? 'installments' : 'expenses')}
+              canScanReceipt={false}
+              onNavigate={handleTabChange}
             />
           </TabsContent>
 
