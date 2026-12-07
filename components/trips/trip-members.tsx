@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { Crown, Loader2, LogOut, Mail, UserMinus, UserPlus } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -146,138 +145,124 @@ export function TripMembers({
     isAdmin && m.user_id !== currentUserId && m.user_id !== trip.created_by;
 
   return (
-    <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
-      <Card className='min-w-0'>
-        <CardHeader className='pb-2'>
-          <CardTitle className='text-title'>Personas del viaje</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ul className='divide-y'>
-            {members.map((m) => (
-              <li key={m.id} className='flex min-h-14 min-w-0 items-center gap-3 py-3'>
-                <div className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-title-sm text-primary'>
-                  {m.display_name.charAt(0).toUpperCase()}
-                </div>
-                <div className='min-w-0 flex-1'>
-                  <p className='truncate text-title-sm text-foreground'>
-                    {m.display_name}
-                    {m.user_id === currentUserId && <span className='text-muted-foreground'> (vos)</span>}
-                  </p>
-                  <p className='truncate text-label text-muted-foreground'>
-                    {m.user_id ? m.email || 'Con cuenta' : 'Invitado sin cuenta'}
-                  </p>
-                </div>
-                <div className='flex shrink-0 items-center gap-1'>
-                  {m.is_admin && (
-                    <Crown className='h-4 w-4 text-warning' aria-label='Administrador' />
-                  )}
-                  {m.invite_status === 'pending' && (
-                    <Badge variant='warning'>Pendiente</Badge>
-                  )}
-                  {m.invite_status === 'declined' && (
-                    <Badge variant='destructive'>Rechazó</Badge>
-                  )}
-                  {canRemove(m) && (
-                    <Button
-                      variant='ghost'
-                      size='icon'
-                      className='text-destructive hover:bg-error-container hover:text-error-on-container'
-                      aria-label={`Quitar a ${m.display_name}`}
-                      onClick={() => setToRemove(m)}
-                    >
-                      <UserMinus className='h-4 w-4' />
-                    </Button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+    <div className='space-y-6'>
+      <section aria-labelledby='trip-members-title' className='space-y-2'>
+        <h3 id='trip-members-title' className='text-title text-foreground'>Personas del viaje</h3>
+        <ul className='divide-y rounded-md border'>
+          {members.map((m) => (
+            <li key={m.id} className='flex min-h-14 min-w-0 items-center gap-3 px-4 py-3'>
+              <div className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-title-sm text-primary'>
+                {m.display_name.charAt(0).toUpperCase()}
+              </div>
+              <div className='min-w-0 flex-1'>
+                <p className='truncate text-title-sm text-foreground'>
+                  {m.display_name}
+                  {m.user_id === currentUserId && <span className='text-muted-foreground'> (vos)</span>}
+                </p>
+                <p className='truncate text-label text-muted-foreground'>
+                  {m.user_id ? m.email || 'Con cuenta' : 'Invitado sin cuenta'}
+                </p>
+              </div>
+              <div className='flex shrink-0 items-center gap-1'>
+                {m.is_admin && (
+                  <Crown className='h-4 w-4 text-warning' aria-label='Administrador' />
+                )}
+                {m.invite_status === 'pending' && (
+                  <Badge variant='warning'>Pendiente</Badge>
+                )}
+                {m.invite_status === 'declined' && (
+                  <Badge variant='destructive'>Rechazó</Badge>
+                )}
+                {canRemove(m) && (
+                  <Button
+                    variant='ghost'
+                    size='icon'
+                    className='text-destructive hover:bg-error-container hover:text-error-on-container'
+                    aria-label={`Quitar a ${m.display_name}`}
+                    onClick={() => setToRemove(m)}
+                  >
+                    <UserMinus className='h-4 w-4' />
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-          {!isCreator && (
+      <section aria-labelledby='trip-invite-title' className='space-y-2'>
+        <h3 id='trip-invite-title' className='text-title text-foreground'>Invitar por email</h3>
+        <form onSubmit={handleInvite} className='space-y-3'>
+          <p className='text-sm text-muted-foreground'>
+            Para personas que ya tienen cuenta en la app. Les llega una notificación para aceptar.
+          </p>
+          <div className='flex flex-col gap-2 sm:flex-row'>
+            <Input
+              type='email'
+              value={inviteEmail}
+              onChange={(e) => { setInviteEmail(e.target.value); setInviteError(null); }}
+              placeholder='email@ejemplo.com'
+              aria-label='Email de la persona a invitar'
+              className='min-w-0'
+            />
             <Button
-              variant='outline'
-              className='mt-2 w-full border-destructive/40 text-destructive hover:bg-error-container hover:text-error-on-container'
-              onClick={() => setConfirmLeave(true)}
+              type='submit'
+              disabled={inviting || !inviteEmail.trim()}
+              className='shrink-0'
             >
-              <LogOut className='h-4 w-4' />
-              Salir del viaje
+              {inviting ? (
+                <Loader2 className='h-4 w-4 animate-spin' aria-hidden='true' />
+              ) : (
+                <Mail className='h-4 w-4' />
+              )}
+              Invitar
             </Button>
-          )}
-        </CardContent>
-      </Card>
+          </div>
+          {inviteError && <p className='text-sm text-destructive'>{inviteError}</p>}
+        </form>
+      </section>
 
-      <div className='grid min-w-0 grid-cols-1 content-start gap-4'>
-        <Card className='min-w-0'>
-          <CardHeader className='pb-2'>
-            <CardTitle className='text-title'>Invitar por email</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleInvite} className='space-y-3'>
-              <p className='text-sm text-muted-foreground'>
-                Para personas que ya tienen cuenta en la app. Les llega una notificación para aceptar.
-              </p>
-              <div className='flex flex-col gap-2 sm:flex-row'>
-                <Input
-                  type='email'
-                  value={inviteEmail}
-                  onChange={(e) => { setInviteEmail(e.target.value); setInviteError(null); }}
-                  placeholder='email@ejemplo.com'
-                  aria-label='Email de la persona a invitar'
-                  className='min-w-0'
-                />
-                <Button
-                  type='submit'
-                  disabled={inviting || !inviteEmail.trim()}
-                  className='shrink-0'
-                >
-                  {inviting ? (
-                    <Loader2 className='h-4 w-4 animate-spin' aria-hidden='true' />
-                  ) : (
-                    <Mail className='h-4 w-4' />
-                  )}
-                  Invitar
-                </Button>
-              </div>
-              {inviteError && <p className='text-sm text-destructive'>{inviteError}</p>}
-            </form>
-          </CardContent>
-        </Card>
+      <section aria-labelledby='trip-guest-title' className='space-y-2'>
+        <h3 id='trip-guest-title' className='text-title text-foreground'>Agregar invitado sin cuenta</h3>
+        <form onSubmit={handleAddGuest} className='space-y-3'>
+          <p className='text-sm text-muted-foreground'>
+            Para personas que no usan la app. Los demás cargan los gastos por ellas.
+          </p>
+          <div className='flex flex-col gap-2 sm:flex-row'>
+            <Input
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+              placeholder='Nombre'
+              maxLength={60}
+              aria-label='Nombre del invitado'
+              className='min-w-0'
+            />
+            <Button
+              type='submit'
+              disabled={addingGuest || !guestName.trim()}
+              className='shrink-0'
+            >
+              {addingGuest ? (
+                <Loader2 className='h-4 w-4 animate-spin' aria-hidden='true' />
+              ) : (
+                <UserPlus className='h-4 w-4' />
+              )}
+              Agregar
+            </Button>
+          </div>
+        </form>
+      </section>
 
-        <Card className='min-w-0'>
-          <CardHeader className='pb-2'>
-            <CardTitle className='text-title'>Agregar invitado sin cuenta</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleAddGuest} className='space-y-3'>
-              <p className='text-sm text-muted-foreground'>
-                Para personas que no usan la app. Los demás cargan los gastos por ellas.
-              </p>
-              <div className='flex flex-col gap-2 sm:flex-row'>
-                <Input
-                  value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
-                  placeholder='Nombre'
-                  maxLength={60}
-                  aria-label='Nombre del invitado'
-                  className='min-w-0'
-                />
-                <Button
-                  type='submit'
-                  disabled={addingGuest || !guestName.trim()}
-                  className='shrink-0'
-                >
-                  {addingGuest ? (
-                    <Loader2 className='h-4 w-4 animate-spin' aria-hidden='true' />
-                  ) : (
-                    <UserPlus className='h-4 w-4' />
-                  )}
-                  Agregar
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
+      {!isCreator && (
+        <Button
+          variant='outline'
+          className='w-full border-destructive/40 text-destructive hover:bg-error-container hover:text-error-on-container'
+          onClick={() => setConfirmLeave(true)}
+        >
+          <LogOut className='h-4 w-4' />
+          Salir del viaje
+        </Button>
+      )}
 
       <AlertDialog open={toRemove !== null} onOpenChange={(open) => { if (!open) setToRemove(null); }}>
         <AlertDialogContent>

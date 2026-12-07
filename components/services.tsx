@@ -1,14 +1,10 @@
 'use client';
 
-import { useState } from 'react';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { useMemo, useState } from 'react';
+import { format } from 'date-fns';
+import { ChevronDown, Plus, PlusCircle, Receipt } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -17,264 +13,62 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
-  PlusCircle,
-  Zap,
-  Hand,
-  CheckCircle2,
-  Clock,
-  Trash2,
-  Pencil,
-  Receipt,
-  Calendar,
-} from 'lucide-react';
-import { format, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { TopBarAction } from '@/components/app-shell/top-bar-action';
 import { useServices } from '@/hooks/use-services';
 import { ServiceForm } from '@/components/service-form';
-import type { Service } from '@/types/database';
+import { ServiceRow } from '@/components/services/service-row';
+import { ServicesSummaryCard } from '@/components/services/services-summary-card';
+import { PayServiceDialog } from '@/components/services/pay-service-dialog';
 import { sortByPaymentPriority, type ServiceWithStatus } from '@/lib/services';
-import type { Database } from '@/types/database';
+import {
+  serviceRowMeta,
+  serviceRowTone,
+  servicesMonthLabel,
+  summarizeServicesMonth,
+} from '@/lib/services-summary';
+import type { Database, Service } from '@/types/database';
 import { cn } from '@/lib/utils';
-import { AmountWithCurrencyInput } from '@/components/currency/amount-with-currency-input';
-import { useCurrency } from '@/hooks/use-currency';
-import { moneyInputToFields, type MoneyInputState } from '@/lib/currency/money-input';
-import type { MoneyFields } from '@/lib/currency/money';
-import { toast } from 'sonner';
-import { OriginalAmount } from '@/components/currency/original-amount';
 
 type ServiceInsert = Database['public']['Tables']['services']['Insert'];
 
-// ---- Pay confirm dialog ----
-
-interface PayDialogProps {
-  item: ServiceWithStatus;
-  open: boolean;
-  onClose: () => void;
-  onPay: (service: Service, amount: number, money?: MoneyFields) => Promise<void>;
-}
-
-function PayDialog({ item, open, onClose, onPay }: PayDialogProps): React.JSX.Element {
-  const { baseCurrency } = useCurrency();
-  const [money, setMoney] = useState<MoneyInputState>({
-    amount: item.service.original_amount.toString(),
-    currency: item.service.currency === baseCurrency ? null : item.service.currency,
-    rate: '',
-    rateSource: 'auto',
-  });
-  const [paying, setPaying] = useState(false);
-  const payDate = format(new Date(), 'yyyy-MM-dd');
-
-  const handlePay = async (): Promise<void> => {
-    const fields = moneyInputToFields(money, baseCurrency);
-    if (!fields || fields.original_amount <= 0) {
-      toast.error('Ingresá un monto y una cotización válidos');
-      return;
-    }
-    setPaying(true);
-    try {
-      // The payment is converted at the pay-date rate (editable above), not the provisional one.
-      await onPay(item.service, fields.original_amount, fields);
-      onClose();
-    } finally {
-      setPaying(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Registrar pago — {item.service.name}</DialogTitle>
-          <DialogDescription>
-            Confirmá el monto a pagar. Podés editarlo si el importe real difiere del esperado.
-          </DialogDescription>
-        </DialogHeader>
-        <div className='space-y-4 pt-2'>
-          <AmountWithCurrencyInput
-            idPrefix='pay'
-            value={money}
-            onChange={setMoney}
-            date={payDate}
-            lockCurrency
-          />
-          <div className='flex gap-3'>
-            <Button
-              className='flex-1'
-              onClick={handlePay}
-              disabled={paying || !(Number.parseFloat(money.amount) > 0)}
-            >
-              Confirmar pago
-            </Button>
-            <Button variant='ghost' onClick={onClose} disabled={paying}>
-              Cancelar
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ---- Service card ----
-
-interface ServiceCardProps {
-  item: ServiceWithStatus;
-  onPay: (service: Service, amount: number, money?: MoneyFields) => Promise<void>;
+interface ServiceListProps {
+  items: ServiceWithStatus[];
+  today: string;
+  onPay: (item: ServiceWithStatus) => void;
   onEdit: (service: Service) => void;
-  onDelete: (id: string) => Promise<void>;
+  onDelete: (service: Service) => void;
 }
 
-function ServiceCard({ item, onPay, onEdit, onDelete }: ServiceCardProps): React.JSX.Element {
-  const { format: formatCurrency } = useCurrency();
-  const [payOpen, setPayOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  const { service, status, dueDate } = item;
-  const isManual = service.mode === 'manual';
-  const isPending = status === 'pending';
-  const isInactive = !service.is_active;
-
-  const formattedDueDate = format(parseISO(dueDate), "d 'de' MMM", { locale: es });
-  // Presentation only: a pending service whose due date already passed this period reads as overdue.
-  const isOverdue = isPending && !isInactive && dueDate < format(new Date(), 'yyyy-MM-dd');
-
-  // Leading icon circle mirrors the payment status.
-  const iconTone = isInactive
-    ? 'bg-muted text-muted-foreground'
-    : isOverdue
-      ? 'bg-error-container text-error-on-container'
-      : isPending
-        ? 'bg-warning-container text-warning-on-container'
-        : 'bg-brand-soft text-primary';
-
-  const handleDelete = async (): Promise<void> => {
-    setDeleting(true);
-    try {
-      await onDelete(service.id);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
+function ServiceList({ items, today, onPay, onEdit, onDelete }: ServiceListProps): React.JSX.Element {
   return (
-    <>
-      <Card className={cn('min-w-0', isInactive && 'opacity-60')}>
-        <CardHeader className='pb-3'>
-          <div className='flex items-start justify-between gap-2'>
-            <div className='flex min-w-0 items-center gap-3'>
-              <span
-                className={cn(
-                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
-                  iconTone
-                )}
-              >
-                <Receipt className='h-5 w-5' aria-hidden='true' />
-              </span>
-              <div className='min-w-0'>
-                <CardTitle className='truncate text-title-sm'>{service.name}</CardTitle>
-                <div className='mt-0.5 flex items-center gap-1.5'>
-                  {isManual ? (
-                    <Hand className='h-3 w-3 text-muted-foreground' aria-hidden='true' />
-                  ) : (
-                    <Zap className='h-3 w-3 text-primary' aria-hidden='true' />
-                  )}
-                  <span className='text-label text-muted-foreground'>
-                    {isManual ? 'Manual' : 'Automático'}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div className='flex shrink-0 items-center gap-1'>
-              {isInactive ? (
-                <Badge variant='secondary'>Inactivo</Badge>
-              ) : isPending ? (
-                <Badge variant={isOverdue ? 'destructive' : 'warning'}>
-                  <Clock className='h-3 w-3' aria-hidden='true' />
-                  Pendiente
-                </Badge>
-              ) : (
-                <Badge variant='success'>
-                  <CheckCircle2 className='h-3 w-3' aria-hidden='true' />
-                  Pagado
-                </Badge>
-              )}
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className='space-y-3'>
-          <div className='flex items-center justify-between gap-2'>
-            <span className='text-label text-muted-foreground'>Monto</span>
-            <span className='text-right text-title tabular-nums text-foreground'>
-              {formatCurrency(service.amount)}
-              <OriginalAmount originalAmount={service.original_amount} currency={service.currency} className='text-right' />
-            </span>
-          </div>
-
-          <div className='flex items-center justify-between gap-2'>
-            <span className='flex shrink-0 items-center gap-1 text-label text-muted-foreground'>
-              <Calendar className='h-3.5 w-3.5' aria-hidden='true' />
-              Vence
-            </span>
-            <span className='min-w-0 text-right text-title-sm text-foreground'>
-              Día {service.due_day} ({formattedDueDate})
-            </span>
-          </div>
-
-          {service.notes && (
-            <p className='truncate text-label italic text-muted-foreground'>
-              {service.notes}
-            </p>
-          )}
-
-          <div className='flex items-center gap-2 border-t pt-3'>
-            {isManual && isPending && !isInactive && (
-              <Button
-                className='flex-1'
-                onClick={() => setPayOpen(true)}
-              >
-                Pagar
-              </Button>
-            )}
-            <Button
-              variant='ghost'
-              size='icon'
-              className={cn(!(isManual && isPending && !isInactive) && 'ml-auto')}
-              onClick={() => onEdit(service)}
-              aria-label={`Editar ${service.name}`}
-            >
-              <Pencil className='h-4 w-4' aria-hidden='true' />
-            </Button>
-            <Button
-              variant='ghost'
-              size='icon'
-              className='text-destructive hover:bg-error-container hover:text-error-on-container'
-              onClick={handleDelete}
-              disabled={deleting}
-              aria-label={`Eliminar ${service.name}`}
-            >
-              <Trash2 className='h-4 w-4' aria-hidden='true' />
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {payOpen && (
-        <PayDialog
-          item={item}
-          open={payOpen}
-          onClose={() => setPayOpen(false)}
-          onPay={onPay}
-        />
-      )}
-    </>
+    <Card className='min-w-0'>
+      <ul className='divide-y'>
+        {items.map((item) => (
+          <ServiceRow
+            key={item.service.id}
+            item={item}
+            tone={serviceRowTone(item, today)}
+            meta={serviceRowMeta(item, today)}
+            onPay={onPay}
+            onEdit={onEdit}
+            onDelete={onDelete}
+          />
+        ))}
+      </ul>
+    </Card>
   );
 }
-
-// ---- Main component ----
 
 export function Services(): React.JSX.Element {
-  const { format: formatCurrency } = useCurrency();
   const {
     servicesWithStatus,
     loading,
@@ -286,19 +80,24 @@ export function Services(): React.JSX.Element {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
+  const [payingItem, setPayingItem] = useState<ServiceWithStatus | null>(null);
+  const [toDelete, setToDelete] = useState<Service | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [showInactive, setShowInactive] = useState(false);
 
-  const activeItems = sortByPaymentPriority(
-    servicesWithStatus.filter((i) => i.service.is_active)
+  const now = new Date();
+  const today = format(now, 'yyyy-MM-dd');
+  const monthLabel = servicesMonthLabel(now);
+
+  const activeItems = useMemo(
+    () => sortByPaymentPriority(servicesWithStatus.filter((i) => i.service.is_active)),
+    [servicesWithStatus]
   );
-  const inactiveItems = sortByPaymentPriority(
-    servicesWithStatus.filter((i) => !i.service.is_active)
+  const inactiveItems = useMemo(
+    () => sortByPaymentPriority(servicesWithStatus.filter((i) => !i.service.is_active)),
+    [servicesWithStatus]
   );
-
-  const paidCount = activeItems.filter((i) => i.status === 'paid').length;
-  const pendingCount = activeItems.filter((i) => i.status === 'pending').length;
-  const totalMonthly = activeItems.reduce((sum, i) => sum + i.service.amount, 0);
-
-  const upcomingItems = activeItems.filter((i) => i.status === 'pending');
+  const summary = useMemo(() => summarizeServicesMonth(servicesWithStatus), [servicesWithStatus]);
 
   const openCreate = (): void => {
     setEditingService(null);
@@ -324,67 +123,47 @@ export function Services(): React.JSX.Element {
     closeForm();
   };
 
+  const handleDelete = async (): Promise<void> => {
+    if (!toDelete) return;
+    setDeleting(true);
+    try {
+      await deleteService(toDelete.id);
+      setToDelete(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const addAction = (
+    <TopBarAction>
+      <Button variant='secondary' size='icon' onClick={openCreate} aria-label='Agregar servicio'>
+        <Plus className='h-5 w-5' aria-hidden='true' />
+      </Button>
+    </TopBarAction>
+  );
+
   if (loading) {
     return (
-      <div className='flex items-center justify-center py-16'>
-        <div className='text-muted-foreground'>Cargando servicios...</div>
-      </div>
+      <>
+        {addAction}
+        <div className='flex items-center justify-center py-16'>
+          <div className='text-muted-foreground'>Cargando servicios...</div>
+        </div>
+      </>
     );
   }
 
+  const hasActive = activeItems.length > 0;
+
   return (
-    <div className='space-y-6'>
-      {/* Header */}
-      <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-        <div className='min-w-0'>
-          <h2 className='text-headline text-foreground'>Servicios</h2>
-          <p className='text-muted-foreground'>
-            Gestioná tus servicios y suscripciones recurrentes
-          </p>
-        </div>
-        <Button onClick={openCreate} className='w-full sm:w-auto'>
-          <PlusCircle className='h-4 w-4' aria-hidden='true' />
-          Nuevo Servicio
-        </Button>
-      </div>
-
-      {/* Summary card */}
-      {activeItems.length > 0 && (
-        <Card>
-          <CardHeader className='pb-3'>
-            <CardTitle className='flex items-center gap-3'>
-              <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary'>
-                <Receipt className='h-5 w-5' aria-hidden='true' />
-              </span>
-              Resumen del mes
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className='grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4'>
-              <div className='col-span-2 min-w-0 md:col-span-1'>
-                <div className='text-label text-muted-foreground'>Total mensual</div>
-                <div className='break-words text-display-mobile text-foreground tabular-nums'>
-                  {formatCurrency(totalMonthly)}
-                </div>
-              </div>
-              <div className='min-w-0 border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0'>
-                <div className='text-label text-muted-foreground'>Pagados este mes</div>
-                <div className='text-headline text-success tabular-nums'>
-                  {paidCount}
-                </div>
-              </div>
-              <div className='min-w-0 border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0'>
-                <div className='text-label text-muted-foreground'>Pendientes</div>
-                <div className='text-headline text-warning tabular-nums'>
-                  {pendingCount}
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+    <div
+      className={cn(
+        'flex flex-col gap-4',
+        hasActive && 'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:items-start lg:gap-6'
       )}
+    >
+      {addAction}
 
-      {/* Service grid */}
       {servicesWithStatus.length === 0 ? (
         <Card>
           <CardContent className='py-12 text-center sm:py-12'>
@@ -406,82 +185,71 @@ export function Services(): React.JSX.Element {
         </Card>
       ) : (
         <>
-          {activeItems.length > 0 && (
-            <div className='grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4'>
-              {activeItems.map((item) => (
-                <ServiceCard
-                  key={item.service.id}
-                  item={item}
-                  onPay={payService}
-                  onEdit={openEdit}
-                  onDelete={deleteService}
-                />
-              ))}
+          {hasActive && (
+            <div className='lg:sticky lg:top-20'>
+              <ServicesSummaryCard monthLabel={monthLabel} summary={summary} />
             </div>
           )}
 
-          {/* Inactive services */}
-          {inactiveItems.length > 0 && (
-            <div className='space-y-3'>
-              <h3 className='text-label uppercase tracking-wide text-muted-foreground'>
-                Servicios inactivos
-              </h3>
-              <div className='grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4'>
-                {inactiveItems.map((item) => (
-                  <ServiceCard
-                    key={item.service.id}
-                    item={item}
-                    onPay={payService}
-                    onEdit={openEdit}
-                    onDelete={deleteService}
+          <div className='flex min-w-0 flex-col gap-4'>
+            <section aria-labelledby='services-due-title' className='flex flex-col gap-2'>
+              <h2 id='services-due-title' className='text-headline-sm text-foreground'>
+                Vencimientos del mes
+              </h2>
+              {hasActive ? (
+                <ServiceList
+                  items={activeItems}
+                  today={today}
+                  onPay={setPayingItem}
+                  onEdit={openEdit}
+                  onDelete={setToDelete}
+                />
+              ) : (
+                <p className='text-muted-foreground'>No tenés servicios activos.</p>
+              )}
+            </section>
+
+            {inactiveItems.length > 0 && (
+              <section aria-label='Servicios inactivos' className='flex flex-col gap-2'>
+                <button
+                  type='button'
+                  onClick={() => setShowInactive((v) => !v)}
+                  aria-expanded={showInactive}
+                  aria-controls='services-inactive-list'
+                  className='-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-md px-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                >
+                  <span className='text-title-sm text-muted-foreground'>
+                    Servicios inactivos ({inactiveItems.length})
+                  </span>
+                  <ChevronDown
+                    className={cn('h-4 w-4 text-muted-foreground transition-transform', showInactive && 'rotate-180')}
+                    aria-hidden='true'
                   />
-                ))}
-              </div>
-            </div>
-          )}
+                </button>
+                {showInactive && (
+                  <div id='services-inactive-list'>
+                    <ServiceList
+                      items={inactiveItems}
+                      today={today}
+                      onPay={setPayingItem}
+                      onEdit={openEdit}
+                      onDelete={setToDelete}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
         </>
       )}
 
-      {/* Upcoming due dates */}
-      {upcomingItems.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className='flex items-center gap-2'>
-              <Calendar className='h-4 w-4 text-warning' aria-hidden='true' />
-              Próximos vencimientos
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className='divide-y'>
-              {upcomingItems.map((item) => (
-                <li
-                  key={item.service.id}
-                  className='flex min-h-14 items-center justify-between gap-3 py-3'
-                >
-                  <div className='flex min-w-0 items-center gap-3'>
-                    <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted'>
-                      {item.service.mode === 'automatic' ? (
-                        <Zap className='h-4 w-4 text-primary' aria-hidden='true' />
-                      ) : (
-                        <Hand className='h-4 w-4 text-muted-foreground' aria-hidden='true' />
-                      )}
-                    </span>
-                    <span className='truncate text-title-sm text-foreground'>{item.service.name}</span>
-                  </div>
-                  <div className='flex shrink-0 items-center gap-3'>
-                    <span className='text-right text-title-sm tabular-nums text-foreground'>
-                      {formatCurrency(item.service.amount)}
-                      <OriginalAmount originalAmount={item.service.original_amount} currency={item.service.currency} className='text-right' />
-                    </span>
-                    <span className='text-label text-warning'>
-                      {format(parseISO(item.dueDate), "d MMM", { locale: es })}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+      {payingItem && (
+        <PayServiceDialog
+          item={payingItem}
+          open={payingItem !== null}
+          onClose={() => setPayingItem(null)}
+          onPay={payService}
+        />
       )}
 
       {/* Create / Edit dialog */}
@@ -504,6 +272,28 @@ export function Services(): React.JSX.Element {
           />
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={toDelete !== null} onOpenChange={(open) => { if (!open && !deleting) setToDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminar servicio</AlertDialogTitle>
+            <AlertDialogDescription>
+              ¿Seguro que querés eliminar &quot;{toDelete?.name}&quot;? Los pagos ya registrados se
+              mantienen en tus movimientos.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: 'destructive' })}
+              disabled={deleting}
+              onClick={(e) => { e.preventDefault(); handleDelete(); }}
+            >
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
