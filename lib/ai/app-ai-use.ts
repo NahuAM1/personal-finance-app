@@ -24,12 +24,19 @@ import { PHOTO_TOKENS, findModel } from "./model-registry";
 
 type Server = SupabaseClient<Database>;
 
-/** AUREN also has summaries, reviews and focus; this app has only the chat. */
-export type AppAiUseKind = "chat";
+/**
+ * AUREN also has summaries, reviews and focus. This app has the chat and three features
+ * that each make one call: the receipt scan, the dictation of a movement and the shopping
+ * recommendations.
+ */
+export type AppAiUseKind = "chat" | "receipt_scan" | "dictation" | "shopping_recommendations";
 
 /** How many times each use calls the model, at most. */
 export const MOST_CALLS: Readonly<Record<AppAiUseKind, number>> = {
   chat: 8,
+  receipt_scan: 1,
+  dictation: 1,
+  shopping_recommendations: 1,
 };
 
 /**
@@ -39,6 +46,20 @@ export const MOST_CALLS: Readonly<Record<AppAiUseKind, number>> = {
  * turn with photos costs no more than one without them, and what is reserved is the same.
  */
 export const MAX_APP_AI_REQUEST_BYTES = 92_000;
+/**
+ * The longest request of each use, in bytes, photos included as below. What a use reserves
+ * comes from it: a feature does not reserve a turn of the chat. Each feature writes requests
+ * shorter than its own (lib/ai/features); a longer one is not sent.
+ */
+export const MOST_REQUEST_BYTES: Readonly<Record<AppAiUseKind, number>> = {
+  chat: MAX_APP_AI_REQUEST_BYTES,
+  // Its instructions, its tool and one photo.
+  receipt_scan: 16_000,
+  // Its instructions, its tool and what the person said, escaped twice at worst.
+  dictation: 24_000,
+  // Its instructions, its tool and the products that the app chose.
+  shopping_recommendations: 32_000,
+};
 /** Room for what the providers add to a request with tools. */
 const ADDED_TOKENS = 8_000;
 /** How long a request to the database may take. */
@@ -46,7 +67,10 @@ const STORAGE_BUDGET_MS = 8_000;
 
 export interface AppAiUseRequest {
   userId: string;
-  /** In the chat, the one of a message with its text: the same when it is sent again. */
+  /**
+   * In the chat, the one of a message with its text: the same when it is sent again. Of
+   * another feature, one for each request.
+   */
   useId: string;
   kind: AppAiUseKind;
 }
@@ -109,13 +133,14 @@ function mostMicros(model: PricedModel, bytes: number): number {
 /**
  * What a use costs at most, in millionths of a dollar: every call at its longest.
  *
- * With Gemini 3.5 Flash-Lite (0.3 and 2.5 per token) a call is at most
+ * With Gemini 3.5 Flash-Lite (0.3 and 2.5 per token) a call of the chat is at most
  * 100,000 * 0.3 + 8,192 * 2.5 = 50,480. A turn of the chat makes 8: 403,840, which is
  * forty cents of a dollar. A usual one costs about a hundredth of that: the rest is given
- * back when it is settled.
+ * back when it is settled. A dictation makes one of at most 32,000 tokens of input:
+ * 32,000 * 0.3 + 8,192 * 2.5 = 30,080.
  */
 export function reservationMicros(model: PricedModel, kind: AppAiUseKind): number {
-  return MOST_CALLS[kind] * mostMicros(model, MAX_APP_AI_REQUEST_BYTES);
+  return MOST_CALLS[kind] * mostMicros(model, MOST_REQUEST_BYTES[kind]);
 }
 
 /** What the photos of a request take, in the place of bytes. Null: nobody knows it. */
@@ -129,13 +154,22 @@ function sizeOfPhotos({ provider }: PricedModel, { messages }: ChatRequest): num
 const encoder = new TextEncoder();
 
 /** The photos are not there: `PhotoPart` writes only what it is. */
-function bytesOf({ system, tools, messages }: ChatRequest): number {
+export function textBytesOf({ system, tools, messages }: ChatRequest): number {
   const described = tools.map(({ name, description, inputSchema }) => ({
     name,
     description,
     schema: z.toJSONSchema(inputSchema, { io: "input" }),
   }));
   return encoder.encode(system + JSON.stringify(described) + JSON.stringify(messages)).length;
+}
+
+/**
+ * How long a request is for the app's AI, in bytes: its photos take the place of as many
+ * bytes as tokens they may cost. Null: what its photos cost is not known.
+ */
+export function requestBytesOf(model: PricedModel, request: ChatRequest): number | null {
+  const photos = sizeOfPhotos(model, request);
+  return photos === null ? null : textBytesOf(request) + photos;
 }
 
 type Answer = Result<ChatStep, ChatStepFailure>;
@@ -164,10 +198,9 @@ class Meter {
     ...[connection, request, signal, onText]: Parameters<LlmPort["streamChat"]>
   ): Promise<Answer> {
     if (signal.aborted) return err({ code: "aborted", parts: [], usage: null });
-    const photos = sizeOfPhotos(this.model, request);
-    const bytes = bytesOf(request) + (photos ?? 0);
-    const most = mostMicros(this.model, bytes);
-    const tooLong = photos === null || bytes > MAX_APP_AI_REQUEST_BYTES;
+    const bytes = requestBytesOf(this.model, request);
+    const most = mostMicros(this.model, bytes ?? textBytesOf(request));
+    const tooLong = bytes === null || bytes > MOST_REQUEST_BYTES[this.kind];
     const tooMuch = this.spent + most > reservationMicros(this.model, this.kind);
     if (this.isOver || tooLong || tooMuch) {
       console.error("AI of the app: a call was not made", { kind: this.kind, tooLong, tooMuch });

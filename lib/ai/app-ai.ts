@@ -24,7 +24,7 @@ const MICROS_PER_CENT = 10_000;
 /** The AI that the app pays, and what it may spend. */
 export interface AppAi {
   connection: LlmConnection;
-  /** Messages of the chat per person and day. */
+  /** Uses per person and day: messages of the chat and the other features together (A4). */
   dailyMessages: number;
   /** Everybody together, in millionths of a dollar. */
   monthlyLimitMicros: number;
@@ -159,7 +159,7 @@ export function planIncludesAppAi(role: UserRole): boolean {
 
 /** What a plan comes with, to show it. The browser gets this, and nothing else of it. */
 export interface IncludedAi {
-  /** Messages of the chat per day. Null: without a limit. */
+  /** Uses of the AI per day, of the chat and the other features. Null: without a limit. */
   dailyMessages: number | null;
 }
 

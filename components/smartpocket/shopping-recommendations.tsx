@@ -29,6 +29,8 @@ interface RecommendationsResponse {
   data_note?: string;
   message?: string;
   total_estimated?: number;
+  /** Why their own AI did not write the reasons, when it could not. */
+  notice?: string;
 }
 
 const CONFIDENCE_LABELS: Record<Confidence, string> = {
@@ -82,7 +84,7 @@ export function ShoppingRecommendations() {
         throw new Error(errorData.error || 'Error al generar recomendaciones');
       }
 
-      const result = await response.json();
+      const result: RecommendationsResponse = await response.json();
       setData(result);
 
       if (result.message) {
@@ -92,6 +94,8 @@ export function ShoppingRecommendations() {
           variant: 'info',
         });
       }
+      // Why their own AI did not write the reasons, when it could not.
+      if (result.notice) toast({ title: 'Aviso', description: result.notice, variant: 'info' });
     } catch (error) {
       toast({
         title: 'Error',

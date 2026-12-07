@@ -452,6 +452,29 @@ describe.each(WIRES)("a photo to $connection.provider", (wire) => {
     expect(body).toContain("mira");
   });
 
+  // The AI SDK reads the type of the bytes that it knows, so these are bytes that it does not.
+  it.each(["image/png", "image/webp"] as const)("travels as the %s that it says it is", async (mediaType) => {
+    const photo = Uint8Array.from([0x50, 0x4c, 0x41, 0x54, 0x45, 0x01, 0x02, 0x03]);
+    answerWith([...wire.start(), ...wire.text("ok"), ...wire.end("stop")]);
+
+    const outcome = await chat(wire.connection, {
+      ...REQUEST,
+      messages: [
+        {
+          role: "user",
+          content: [{ type: "text", text: "mira" }],
+          photos: [new PhotoPart(photo, mediaType)],
+        },
+      ],
+    });
+
+    expect(outcome.ok).toBe(true);
+    const body = bodyOfCall();
+    expect(body.split(Buffer.from(photo).toString("base64"))).toHaveLength(2);
+    expect(body).toContain(mediaType);
+    expect(body).not.toContain("image/jpeg");
+  });
+
   it("is in no word of what is printed when the provider does not take it", async () => {
     network.mockImplementation(async () => new Response(PROVIDER_TEXT, { status: 400 }));
 
@@ -462,6 +485,43 @@ describe.each(WIRES)("a photo to $connection.provider", (wire) => {
       expect(line).not.toContain(BASE64);
       expect(line).not.toContain("PLATE");
     }
+  });
+});
+
+describe.each(WIRES)("the choice of a tool, to $connection.provider", (wire) => {
+  const choiceSchema = z.object({ tool_choice: z.json().exactOptional(), toolConfig: z.json().exactOptional() });
+  // A Claude that can stop thinking: the AI SDK forces no tool on one that cannot (see Anthropic).
+  const forcible: LlmConnection =
+    wire.connection.provider === "anthropic" ? { ...wire.connection, model: "claude-haiku-5-5" } : wire.connection;
+  const FORCED: Record<LlmConnection["provider"], JsonValue> = {
+    anthropic: { tool_choice: { type: "tool", name: "log_sleep" } },
+    openai: { tool_choice: { type: "function", name: "log_sleep" } },
+    google: { toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["log_sleep"] } } },
+    deepseek: { tool_choice: { type: "function", function: { name: "log_sleep" } } },
+    openai_compatible: { tool_choice: { type: "function", function: { name: "log_sleep" } } },
+  };
+  const LEFT_TO_THE_MODEL: Record<LlmConnection["provider"], JsonValue> = {
+    anthropic: { tool_choice: { type: "auto" } },
+    openai: { tool_choice: "auto" },
+    google: { toolConfig: { functionCallingConfig: { mode: "AUTO" } } },
+    deepseek: { tool_choice: "auto" },
+    openai_compatible: { tool_choice: "auto" },
+  };
+  const choiceOfCall = (): JsonValue => choiceSchema.parse(JSON.parse(bodyOfCall()));
+
+  it("is the model's when the request forces none, as the agent's", async () => {
+    answerWith([...wire.start(), ...wire.text("ok"), ...wire.end("stop")]);
+    await chat(wire.connection);
+
+    expect(choiceOfCall()).toEqual(LEFT_TO_THE_MODEL[wire.connection.provider]);
+  });
+
+  it("is the tool that the request forces", async () => {
+    answerWith([...wire.start(), ...wire.calls([SLEEP]), ...wire.end("tools")]);
+    const outcome = await chat(forcible, { ...REQUEST, toolChoice: { type: "tool", toolName: "log_sleep" } });
+
+    expect(partsOf(outcome)).toMatchObject([{ type: "tool-call", toolName: "log_sleep" }]);
+    expect(choiceOfCall()).toEqual(FORCED[wire.connection.provider]);
   });
 });
 
@@ -482,6 +542,17 @@ describe("Anthropic", () => {
     ...deltas.map((delta) => named("content_block_delta", { index, delta })),
     named("content_block_stop", { index }),
   ];
+
+  it("sends a model that always thinks only the tool that the request forces, for it to choose", async () => {
+    answerWith([...anthropic.start(), ...anthropic.calls([SLEEP]), ...anthropic.end("tools")]);
+    await chat(anthropic.connection, { ...REQUEST, toolChoice: { type: "tool", toolName: "log_sleep" } });
+    const body = z
+      .object({ tools: z.array(z.object({ name: z.string() })), tool_choice: z.json() })
+      .parse(JSON.parse(bodyOfCall()));
+
+    expect(anthropic.connection.model).toBe("claude-sonnet-5-5");
+    expect([body.tools.map(({ name }) => name), body.tool_choice]).toEqual([["log_sleep"], { type: "auto" }]);
+  });
 
   it("gets a cache marker after the system prompt and after the stable part, and no other", async () => {
     answerWith([...anthropic.start(), ...anthropic.text("ok"), ...anthropic.end("stop")]);

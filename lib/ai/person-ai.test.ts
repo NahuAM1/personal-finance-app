@@ -7,7 +7,7 @@ import type { Database } from "@/types/database";
 import type { AppAiRefusal, AppAiUse, AppAiUses } from "./app-ai-use";
 import { encryptApiKey } from "./encryption";
 import type { LlmConnection, LlmPort } from "./llm-port";
-import { findPersonAi, personAi, withAi } from "./person-ai";
+import { findPersonAi, findPersonAiForPhotos, personAi, withAi } from "./person-ai";
 import type { OwnAiState } from "./person-ai";
 import type { KeyClients } from "./stored-key";
 import { stubAppAiUses } from "./testing/app-ai-uses-stub";
@@ -319,5 +319,72 @@ describe("findPersonAi", () => {
     expect(await findPersonAi(clients(), { userId: PERSON, role: "premium" }, () => null)).toEqual(
       err({ code: "no_key" }),
     );
+  });
+
+  describe("for a use with a photo", () => {
+    /** DeepSeek V4 Pro reads no photos. */
+    const BLIND = { provider: "deepseek", model: "deepseek-v4-pro" } as const;
+
+    function blindCredential(): object {
+      return credential({
+        ...BLIND,
+        key_ciphertext: encryptApiKey(API_KEY, { userId: PERSON, provider: BLIND.provider }),
+      });
+    }
+
+    it.each(["free", "premium"] as const)("is the key of a %s plan whose model reads photos", async (role) => {
+      storedRows(credential());
+      const app = vi.fn(() => stubAppAiUses().uses);
+      expect(await findPersonAiForPhotos(clients(), { userId: PERSON, role }, app)).toEqual(
+        ok({ paidBy: "person", own: OWN_KEY }),
+      );
+      expect(app).not.toHaveBeenCalled();
+    });
+
+    it("is the app's for a premium plan whose model reads none, and says so", async () => {
+      storedRows(blindCredential());
+      const { uses, journal } = stubAppAiUses();
+      expect(await findPersonAiForPhotos(clients(), { userId: PERSON, role: "premium" }, () => uses)).toEqual(
+        ok({ paidBy: "app", appAi: uses, ownKeyFailure: { code: "model_without_photos" } }),
+      );
+      expect(journal).toEqual([]);
+    });
+
+    it("refuses a free plan whose model reads none: nothing of the app's stands in", async () => {
+      storedRows(blindCredential());
+      const app = vi.fn(() => stubAppAiUses().uses);
+      expect(await findPersonAiForPhotos(clients(), { userId: PERSON, role: "free" }, app)).toEqual(
+        err({ code: "model_without_photos" }),
+      );
+      expect(app).not.toHaveBeenCalled();
+    });
+
+    it("is never an AI of the app that reads no photos", async () => {
+      const { uses } = stubAppAiUses();
+      const blindApp = { ...uses, model: BLIND };
+      storedRows(blindCredential());
+      expect(await findPersonAiForPhotos(clients(), { userId: PERSON, role: "premium" }, () => blindApp)).toEqual(
+        err({ code: "model_without_photos" }),
+      );
+      storedRows();
+      expect(await findPersonAiForPhotos(clients(), { userId: PERSON, role: "premium" }, () => blindApp)).toEqual(
+        err({ code: "no_key" }),
+      );
+    });
+
+    it("chooses as for any other use otherwise", async () => {
+      storedRows();
+      const { uses } = stubAppAiUses();
+      expect(await findPersonAiForPhotos(clients(), { userId: PERSON, role: "admin" }, () => uses)).toEqual(
+        ok({ paidBy: "app", appAi: uses, ownKeyFailure: null }),
+      );
+      expect(await findPersonAiForPhotos(clients(), { userId: PERSON, role: "free" }, () => uses)).toEqual(
+        err({ code: "no_key" }),
+      );
+      storedRows(credential({ status: "invalid" }));
+      expect(await findPersonAiForPhotos(clients(), { userId: PERSON, role: "premium" }, () => uses)).toEqual(
+        ok({ paidBy: "app", appAi: uses, ownKeyFailure: { code: "rejected_key" } }),
+      );
+    });
   });
 });

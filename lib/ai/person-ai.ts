@@ -1,11 +1,12 @@
 import "server-only";
-import { ok } from "@/lib/result";
+import { err, ok } from "@/lib/result";
 import type { Result } from "@/lib/result";
 import type { UserRole } from "@/types/database";
 import { planIncludesAppAi } from "./app-ai";
 import { appAiUsesOf } from "./app-ai-use";
 import type { AppAiRefusal, AppAiUse, AppAiUseRequest, AppAiUses } from "./app-ai-use";
 import type { LlmPort } from "./llm-port";
+import { takesPhotos } from "./model-registry";
 import { readKey } from "./stored-key";
 import type { KeyClients, KeyFailure, StoredKey } from "./stored-key";
 
@@ -75,6 +76,40 @@ export async function findPersonAi(
     await readKey(clients, userId),
     ({ code }) => KEY_STATES[code],
     () => (planIncludesAppAi(role) ? appAiUses() : null),
+  );
+}
+
+/** The person's own model reads no photos, or nobody confirmed that it does. */
+export interface PhotoFailure {
+  code: "model_without_photos";
+}
+
+export type PhotoAiFailure = KeyFailure | PhotoFailure;
+
+/**
+ * The AI of a person for a use with a photo, as `findPersonAi` chooses it, but only one that
+ * reads photos: for a model of their own that reads none, the app's for a premium plan, which
+ * says why; otherwise they are told that their model does not read photos.
+ */
+export async function findPersonAiForPhotos(
+  clients: Pick<KeyClients, "server">,
+  person: AiPerson,
+  appAiUses: () => AppAiUses | null = () => appAiUsesOf(clients.server),
+): Promise<Result<PersonAi<StoredKey, PhotoAiFailure>, PhotoAiFailure>> {
+  const appThatSees = (): AppAiUses | null => {
+    const app = appAiUses();
+    return app && takesPhotos(app.model.provider, app.model.model) ? app : null;
+  };
+  const found = await findPersonAi(clients, person, appThatSees);
+  if (!found.ok || found.value.paidBy === "app") return found;
+
+  const { provider, model } = found.value.own.connection;
+  if (takesPhotos(provider, model)) return found;
+  const blind: Result<StoredKey, PhotoAiFailure> = err({ code: "model_without_photos" });
+  return personAi(
+    blind,
+    () => "failed",
+    () => (planIncludesAppAi(person.role) ? appThatSees() : null),
   );
 }
 

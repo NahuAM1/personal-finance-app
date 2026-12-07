@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Dashboard, type QuickAction } from '@/components/dashboard';
 import { NewMovementSheet } from '@/components/new-movement/new-movement-sheet';
@@ -41,6 +42,7 @@ function FinanceAppContent() {
   const { rateType, baseCurrency } = useCurrency();
   const { toast } = useToast();
   const { setOnActionCompleted, openReceiptScanner } = useAgentContext();
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [expensePlans, setExpensePlans] = useState<ExpensePlan[]>([]);
@@ -243,12 +245,14 @@ function FinanceAppContent() {
     void loadData();
   };
 
-  // Escanear ticket is Premium/Admin, like the receipt scanner itself.
-  const canScanReceipt = hasRole([USER_ROLES.PREMIUM, USER_ROLES.ADMIN]);
+  // Escanear ticket is everyone's. Its scanner opens in the agent's drawer, and the agent is
+  // Premium/Admin (its route checks the role), so the rest scan in SmartPocket.
+  const hasAgent = hasRole([USER_ROLES.PREMIUM, USER_ROLES.ADMIN]);
 
   const handleQuickAction = (action: QuickAction) => {
     if (action === 'scan-receipt') {
-      openReceiptScanner();
+      if (hasAgent) openReceiptScanner();
+      else router.push('/smartpocket?tab=tickets');
       return;
     }
     if (action === 'pay-installment') {
@@ -818,7 +822,7 @@ function FinanceAppContent() {
               loanPayments={loanPayments}
               services={services}
               onQuickAction={handleQuickAction}
-              canScanReceipt={canScanReceipt}
+              canScanReceipt
               onNavigate={handleTabChange}
             />
           </TabsContent>

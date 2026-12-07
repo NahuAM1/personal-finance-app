@@ -38,10 +38,18 @@ export interface ChatTool {
   inputSchema: ZodType;
 }
 
+/** The model must call this tool of the request, and no other. */
+export interface ForcedTool {
+  type: "tool";
+  toolName: string;
+}
+
 export interface ChatRequest {
   system: string;
   tools: readonly ChatTool[];
   messages: readonly ChatMessage[];
+  /** Without it, the model chooses whether to call a tool, and which. */
+  toolChoice?: ForcedTool;
 }
 
 export interface LlmUsage {

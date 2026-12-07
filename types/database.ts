@@ -915,6 +915,15 @@ export const USER_ROLES = {
 
 export type UserRole = typeof USER_ROLES[keyof typeof USER_ROLES];
 
+/** The values of `ai_usage.purpose`: what a call to a model was for. */
+export type AiUsagePurpose =
+  | "chat"
+  | "key_check"
+  | "eval"
+  | "receipt_scan"
+  | "dictation"
+  | "shopping_recommendations"
+
 export type Transaction = Database["public"]["Tables"]["transactions"]["Row"]
 export type ExpensePlan = Database["public"]["Tables"]["expense_plans"]["Row"]
 export type Card = Database["public"]["Tables"]["cards"]["Row"]

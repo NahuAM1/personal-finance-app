@@ -202,7 +202,6 @@ export function MoreScreen({ onNavigate }: MoreScreenProps) {
 
   if (!user) return null;
 
-  const canUseSmartPocket = role === USER_ROLES.PREMIUM || role === USER_ROLES.ADMIN;
   const account = [user.user_metadata?.full_name, user.email].filter(Boolean).join(' · ');
   const dialogProps = (dialog: SettingsDialog) => ({
     open: openDialog === dialog,
@@ -226,7 +225,7 @@ export function MoreScreen({ onNavigate }: MoreScreenProps) {
           {MODULE_TILES.map((item) => (
             <ModuleTile key={item.tab} item={item} onSelect={() => onNavigate(item.tab)} />
           ))}
-          {canUseSmartPocket && <SmartPocketRow />}
+          <SmartPocketRow />
         </div>
       </section>
 

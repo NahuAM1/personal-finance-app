@@ -58,21 +58,36 @@ export interface UserText {
   endsStablePrefix?: true;
 }
 
+/** The types of photo that every provider of the registry reads. */
+export const PHOTO_MEDIA_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+
+export type PhotoMediaType = (typeof PHOTO_MEDIA_TYPES)[number];
+
+export function isPhotoMediaType(value: string): value is PhotoMediaType {
+  return PHOTO_MEDIA_TYPES.some((type) => type === value);
+}
+
 /**
- * A photo that the person sent, as a JPEG, for the provider and nobody else. Whatever writes
- * a request as text (a log, an error, what is stored, what counts its bytes) does not have it:
- * the bytes are in no field, and its JSON says only what it is.
+ * A photo that the person sent, a JPEG unless it says another type, for the provider and
+ * nobody else. Whatever writes a request as text (a log, an error, what is stored, what counts
+ * its bytes) does not have it: the bytes are in no field, and its JSON says only what it is.
  */
 export class PhotoPart {
   readonly type = "photo";
-  readonly #jpeg: Uint8Array;
+  readonly #bytes: Uint8Array;
+  readonly #mediaType: PhotoMediaType;
 
-  constructor(jpeg: Uint8Array) {
-    this.#jpeg = jpeg;
+  constructor(bytes: Uint8Array, mediaType: PhotoMediaType = "image/jpeg") {
+    this.#bytes = bytes;
+    this.#mediaType = mediaType;
   }
 
   bytes(): Uint8Array {
-    return this.#jpeg;
+    return this.#bytes;
+  }
+
+  mediaType(): PhotoMediaType {
+    return this.#mediaType;
   }
 
   toJSON(): { type: "photo" } {

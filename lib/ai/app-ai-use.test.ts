@@ -10,6 +10,7 @@ import type { AppAi } from "./app-ai";
 import {
   MAX_APP_AI_REQUEST_BYTES,
   MOST_CALLS,
+  MOST_REQUEST_BYTES,
   appAiUsesOf,
   createAppAiUses,
   reservationMicros,
@@ -692,6 +693,61 @@ describe("what a use may cost", () => {
     };
     for (const request of [accents, tools]) await call(use, llm, 1, request);
     expect(calls()).toBe(0);
+  });
+});
+
+describe("what a use of another feature may cost", () => {
+  const { connection } = APP;
+  const FEATURES = ["receipt_scan", "dictation", "shopping_recommendations"] as const;
+
+  it.each(FEATURES)("%s makes one call, of its own longest request, and reserves that only", (kind) => {
+    expect(MOST_CALLS[kind]).toBe(1);
+    expect(MOST_REQUEST_BYTES[kind]).toBeLessThan(MAX_APP_AI_REQUEST_BYTES);
+    expect(reservationMicros(connection, kind)).toBe(
+      Math.ceil((MOST_REQUEST_BYTES[kind] + 8_000) * 0.125 + 8_192 * 0.5),
+    );
+    expect(reservationMicros(connection, kind)).toBeLessThan(reservationMicros(connection, "chat"));
+  });
+
+  it("leaves the chat as it was", () => {
+    expect(MOST_REQUEST_BYTES.chat).toBe(MAX_APP_AI_REQUEST_BYTES);
+    expect(reservationMicros(connection, "chat")).toBe(132_768);
+  });
+
+  it.each(FEATURES)("%s is claimed with its kind and what it reserves", async (kind) => {
+    await granted(kind);
+    expect(database.to(CLAIM)[0]?.body).toMatchObject({
+      use_kind: kind,
+      reserve_micros: reservationMicros(connection, kind),
+    });
+  });
+
+  it.each(FEATURES)("%s never spends more than it reserved: no call after its longest", async (kind) => {
+    const longest: LlmUsage = {
+      inputTokens: MOST_REQUEST_BYTES[kind] + 8_000,
+      outputTokens: 8_192,
+      cachedInputTokens: 0,
+    };
+    const use = await granted(kind);
+    const { llm, calls } = llmOf(says(longest));
+    const answers = await call(use, llm, 2);
+    await use.settle();
+
+    expect(calls()).toBe(1);
+    expect(answers[1]).toEqual(fails("unavailable"));
+    expect(settled()).toEqual([{ claim: GRANT_ID, cost_micros: reservationMicros(connection, kind) }]);
+  });
+
+  it.each(FEATURES)("%s does not send a request longer than its own most", async (kind) => {
+    const use = await granted(kind);
+    const { llm, calls } = llmOf(says());
+    const [tooLong] = await call(use, llm, 1, requestOf(MOST_REQUEST_BYTES[kind] + 1));
+    expect(tooLong).toEqual(fails("unavailable"));
+    expect(calls()).toBe(0);
+
+    const [sent] = await call(use, llm, 1, requestOf(MOST_REQUEST_BYTES[kind]));
+    expect(sent).toEqual(says());
+    expect(calls()).toBe(1);
   });
 });
 

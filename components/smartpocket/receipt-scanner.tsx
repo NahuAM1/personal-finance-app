@@ -153,7 +153,8 @@ export function ReceiptScanner({ onScanComplete }: ReceiptScannerProps) {
         throw new Error(errorMessage);
       }
 
-      let data: { ticket: ScannedTicket; items: { product_name: string; quantity: number; unit_price: number; total_price: number; category: string }[] };
+      // `notice`: why their own AI did not read it, when the app's did.
+      let data: { ticket: ScannedTicket; items: { product_name: string; quantity: number; unit_price: number; total_price: number; category: string }[]; notice?: string };
       try {
         data = await response.json();
       } catch {
@@ -164,6 +165,7 @@ export function ReceiptScanner({ onScanComplete }: ReceiptScannerProps) {
         title: 'Ticket escaneado',
         description: 'Los items fueron extraídos correctamente',
       });
+      if (data.notice) toast({ title: 'Aviso', description: data.notice, variant: 'info' });
 
       setSelectedFile(null);
       setPreview(null);

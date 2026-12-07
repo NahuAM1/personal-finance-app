@@ -8,6 +8,18 @@ import { Card } from './ui/card';
 import CircularProgress from '@mui/material/CircularProgress';
 import { useToast } from '@/hooks/use-toast';
 
+const UNAVAILABLE = 'El servicio de IA no está disponible en este momento. Probá de nuevo en unos minutos.';
+
+/** The sentence that the route wrote for the person, when it wrote one. */
+async function routeErrorOf(response: Response): Promise<string | null> {
+  try {
+    const body: { error?: string } | null = await response.json();
+    return typeof body?.error === 'string' && body.error.trim() !== '' ? body.error : null;
+  } catch {
+    return null;
+  }
+}
+
 interface VoiceChatProps {
   onResponse?: (response: string) => void;
 }
@@ -22,6 +34,7 @@ export default function VoiceChat({ onResponse }: VoiceChatProps) {
   const sendToOpenAI = async (text: string) => {
     setLoading(true);
     const message: string = replaceTranscriptionPlaceholder(text);
+    let routeError: string | null = null;
 
     try {
       toast({
@@ -41,6 +54,7 @@ export default function VoiceChat({ onResponse }: VoiceChatProps) {
       });
 
       if (!response.ok) {
+        routeError = await routeErrorOf(response);
         throw new Error('Error al procesar la solicitud');
       }
 
@@ -49,12 +63,15 @@ export default function VoiceChat({ onResponse }: VoiceChatProps) {
       if (onResponse) {
         onResponse(data.content);
       }
+      // Why their own AI did not understand it, when the app's did.
+      if (typeof data.notice === 'string') {
+        toast({ title: 'Aviso', description: data.notice, variant: 'info' });
+      }
     } catch (err) {
       console.error('[VoiceChat] Error sending to OpenAI:', err);
       toast({
         title: 'No se pudo procesar la transacción',
-        description:
-          'El servicio de IA no está disponible en este momento. Probá de nuevo en unos minutos.',
+        description: routeError ?? UNAVAILABLE,
         variant: 'destructive',
       });
     } finally {

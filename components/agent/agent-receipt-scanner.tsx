@@ -86,6 +86,8 @@ interface ScannedTicketResponse {
     notes: string | null;
   };
   items: { product_name: string; quantity: number; unit_price: number; total_price: number; category: string }[];
+  /** Why their own AI did not read it, when the app's did. */
+  notice?: string;
 }
 
 export function AgentReceiptScanner({ onComplete, onCancel }: AgentReceiptScannerProps) {
@@ -158,6 +160,7 @@ export function AgentReceiptScanner({ onComplete, onCancel }: AgentReceiptScanne
         throw new Error('La respuesta del servidor no es valida. Intenta de nuevo.');
       }
 
+      if (data.notice) toast({ title: 'Aviso', description: data.notice, variant: 'info' });
       onComplete({
         storeName: data.ticket.store_name,
         totalAmount: data.ticket.total_amount,

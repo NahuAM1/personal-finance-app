@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { Camera, Mic } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,7 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AccessControl } from '@/components/access-control';
+import { useAuth } from '@/contexts/auth-context';
 import { useFormContext } from '@/contexts/form-context';
 import { useAgentContext } from '@/contexts/agent-context';
 import { useCurrency } from '@/hooks/use-currency';
@@ -125,6 +126,8 @@ function NewMovementBody({
   const forms = useFormContext();
   const { baseCurrency, isReconverting } = useCurrency();
   const { openReceiptScanner } = useAgentContext();
+  const { hasRole } = useAuth();
+  const router = useRouter();
 
   const [editDraft, setEditDraft] = useState<EditDraft | null>(() =>
     movement ? editDraftFromTransaction(movement, baseCurrency) : null
@@ -247,7 +250,7 @@ function NewMovementBody({
     : { mode: 'today', value: todayIso, label: formatTodayLabel(today) };
 
   const actions = isEdit ? undefined : (
-    <AccessControl allowedRoles={[USER_ROLES.PREMIUM]}>
+    <>
       <Button
         type='button'
         variant='outline'
@@ -268,12 +271,14 @@ function NewMovementBody({
         title='Escanear ticket'
         onClick={() => {
           onClose();
-          openReceiptScanner();
+          // The scanner opens in the agent's drawer, and the agent is Premium/Admin.
+          if (hasRole([USER_ROLES.PREMIUM, USER_ROLES.ADMIN])) openReceiptScanner();
+          else router.push('/smartpocket?tab=tickets');
         }}
       >
         <Camera aria-hidden='true' />
       </Button>
-    </AccessControl>
+    </>
   );
 
   const voiceActive = voice.recorderOpen || voice.processing;

@@ -80,7 +80,7 @@ function toModelMessage(message: ChatMessage): ModelMessage {
             }),
           ),
           ...(message.photos ?? []).map(
-            (photo): FileContent => ({ type: "file", mediaType: "image/jpeg", data: photo.bytes() }),
+            (photo): FileContent => ({ type: "file", mediaType: photo.mediaType(), data: photo.bytes() }),
           ),
         ],
       };
@@ -316,6 +316,8 @@ async function attempt(
       instructions: { role: "system", content: request.system, providerOptions: CACHE_MARKER },
       messages: request.messages.map(toModelMessage),
       tools: toToolSet(request.tools),
+      // Without it, the model chooses: the agent's turns.
+      toolChoice: request.toolChoice,
       maxOutputTokens: compatible ? COMPATIBLE_MAX_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS,
       // Health data does not stay at OpenAI, and a summary needs a verified organization.
       providerOptions: { openai: { store: false, reasoningSummary: null } },

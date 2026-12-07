@@ -43,6 +43,9 @@ const MOST = 1_000_000_000_000;
 /** Where the days of this app are counted. */
 const APP_ZONE = "America/Argentina/Buenos_Aires";
 
+/** The uses of the app's AI besides the chat. */
+const FEATURES = ["receipt_scan", "dictation", "shopping_recommendations"] as const;
+
 /** The tables of a person. */
 const PERSONAL = ["private.app_ai_days", "private.app_ai_messages"];
 /** The ones with nobody in them. */
@@ -234,6 +237,7 @@ type Claim = z.infer<typeof claimSchema>;
 
 interface ClaimOptions {
   use?: string;
+  kind?: string;
   perDay?: number;
   monthLimit?: number;
   reserve?: number;
@@ -241,13 +245,19 @@ interface ClaimOptions {
 
 async function claim(
   person: string,
-  { use = randomUUID(), perDay = PER_DAY, monthLimit = MONTH_LIMIT, reserve = RESERVE }: ClaimOptions = {},
+  {
+    use = randomUUID(),
+    kind = "chat",
+    perDay = PER_DAY,
+    monthLimit = MONTH_LIMIT,
+    reserve = RESERVE,
+  }: ClaimOptions = {},
 ): Promise<Claim> {
   const { data, error } = await server
     .rpc("claim_app_ai", {
       person,
       use_id: use,
-      use_kind: "chat",
+      use_kind: kind,
       messages_per_day: perDay,
       month_limit_micros: monthLimit,
       reserve_micros: reserve,
@@ -465,6 +475,12 @@ describe("ai_usage", () => {
 
     expect(await rest("ai_usage", { apikey }, { ...usage(person), paid_by: payer })).toEqual({ code });
     expect(await payersOf(person)).toEqual([]);
+  });
+
+  it.each(["chat", "key_check", "eval", ...FEATURES])("is for a %s", async (purpose) => {
+    const person = await newPerson();
+    const { error } = await server.from("ai_usage").insert(usage(person, { purpose }));
+    expect(error).toBeNull();
   });
 
   it.each(["daily_summary", "weekly_review", "anything"])("is not for a %s", async (purpose) => {
@@ -701,6 +717,98 @@ describe("claim_app_ai: the day", () => {
     expect(await sql("select pg_catalog.timezone('America/Argentina/Buenos_Aires', pg_catalog.now())::date;")).toBe(
       todayIn(APP_ZONE),
     );
+  });
+});
+
+describe("claim_app_ai: the features besides the chat", () => {
+  it.each(FEATURES)("%s is claimed, counted in the day of the person, and settled", async (kind) => {
+    const person = await newPerson();
+    const token = await granted(person, { kind });
+
+    expect(await daysOf(person)).toEqual([`${todayIn(APP_ZONE)} 1`]);
+    expect(await rowsOf("select kind from private.app_ai_reservations;")).toEqual([kind]);
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 0 });
+    expect(await settle(token, 300)).toBe(true);
+    expect(await month()).toEqual({ reserved: 0, spent: 300 });
+    expect(await settle(token, 300)).toBe(false);
+  });
+
+  it("counts every use in the same day of the person as the chat", async () => {
+    const person = await newPerson();
+    const kinds = ["chat", ...FEATURES];
+    for (const kind of kinds) expect(await answerTo(person, { kind, perDay: kinds.length })).toBe("granted");
+    for (const kind of kinds) {
+      expect(await claim(person, { kind, perDay: kinds.length })).toEqual({ answer: "daily_limit", token: null });
+    }
+    expect(await daysOf(person)).toEqual([`${todayIn(APP_ZONE)} ${kinds.length}`]);
+    expect(await month()).toEqual({ reserved: kinds.length * RESERVE, spent: 0 });
+  });
+
+  it.each([
+    ["commit", "daily_limit"],
+    ["rollback", "granted"],
+  ])("waits for a use of another feature that is on its way, which ends in %s", async (end, expected) => {
+    const person = await newPerson();
+    const first = open(
+      `set local role service_role; select answer from public.claim_app_ai('${person}', '${randomUUID()}', 'receipt_scan', 1, ${MONTH_LIMIT}, ${RESERVE});`,
+    );
+    expect(await first.answer).toBe("granted");
+    const second = answerTo(person, { kind: "dictation", perDay: 1 });
+    expect(await atOnce(second)).toBe("still waiting");
+    await first.finish(`${end};`);
+
+    expect(await second).toBe(expected);
+    expect(await countOf(person)).toBe(1);
+  });
+
+  it("has none of them to spare when many scans come at once", async () => {
+    const person = await newPerson();
+    const answers = await Promise.all(
+      Array.from({ length: 20 }, () => answerTo(person, { kind: "receipt_scan", perDay: 5 })),
+    );
+
+    expect(tally(answers)).toEqual(new Map([["granted", 5], ["daily_limit", 15]]));
+    expect(await countOf(person)).toBe(5);
+    expect(await month()).toEqual({ reserved: 5 * RESERVE, spent: 0 });
+  });
+
+  it.each(FEATURES)("%s is not for a free plan, and counts nothing", async (kind) => {
+    const person = await newPerson("free");
+    expect(await claim(person, { kind })).toEqual({ answer: "not_allowed", token: null });
+    expect([await countOf(person), await month()]).toEqual([0, { reserved: 0, spent: 0 }]);
+  });
+
+  it.each(FEATURES)("%s has no daily limit for an admin, and counts all the same", async (kind) => {
+    const person = await newPerson("admin");
+    for (let n = 0; n < 3; n += 1) expect(await answerTo(person, { kind, perDay: 1 })).toBe("granted");
+    expect(await countOf(person)).toBe(3);
+  });
+
+  it.each(["summary", "daily_summary", "Dictation", "receipt", "key_check"])(
+    "still refuses a kind that is not one: %s",
+    async (kind) => {
+      const person = await newPerson();
+      const { secretKey: apikey } = stack;
+      expect(await rest("rpc/claim_app_ai", { apikey }, claimBody(person, { use_kind: kind }))).toEqual({
+        code: INVALID_PARAMETER,
+      });
+      expect([await countOf(person), await month()]).toEqual([0, { reserved: 0, spent: 0 }]);
+    },
+  );
+
+  it("keeps no reservation of a kind that is not one", async () => {
+    const inserted = await said(
+      sql("insert into private.app_ai_reservations (month, kind, micros) values ('2026-12-01', 'summary', 1);"),
+    );
+    expect(inserted).toMatch(/app_ai_reservations_kind_check/);
+    for (const kind of ["chat", ...FEATURES]) {
+      expect(
+        await sql(`begin;
+          insert into private.app_ai_reservations (month, kind, micros) values ('2026-12-01', '${kind}', 1);
+          select 'kept';
+          rollback;`),
+      ).toBe("kept");
+    }
   });
 });
 
@@ -1097,6 +1205,23 @@ describe("the server of the app", () => {
     vi.mocked(console.error).mockClear();
   });
 
+  it.each(FEATURES)("reserves for a %s its own most, less than a turn of the chat", async (kind) => {
+    const person = await newPerson();
+    const claimed = await createAppAiUses(server, APP).claim({ userId: person, useId: randomUUID(), kind });
+    if (!claimed.ok) throw new Error(claimed.error.code);
+    const reserved = reservationMicros(APP.connection, kind);
+
+    expect(reserved).toBeLessThan(RESERVED);
+    expect(await month()).toEqual({ reserved, spent: 0 });
+    expect(await rowsOf("select kind || ' ' || micros from private.app_ai_reservations;")).toEqual([
+      `${kind} ${reserved}`,
+    ]);
+    await call(claimed.value, { inputTokens: 101, outputTokens: 7, cachedInputTokens: 0 });
+    await claimed.value.settle();
+    expect(await month()).toEqual({ reserved: 0, spent: 48 });
+    expect(await daysOf(person)).toEqual([`${todayIn(APP_ZONE)} 1`]);
+  });
+
   it("is refused when the database does not know what is asked", async () => {
     const claimed = await createAppAiUses(server, { ...APP, dailyMessages: 0 }).claim({
       userId: await newPerson(),
@@ -1243,6 +1368,14 @@ describe("who may do it", () => {
     const may = (role: string): Promise<string> =>
       sql(`select has_function_privilege('${role}', '${name}', 'execute');`);
     expect(await Promise.all(["anon", "authenticated", "service_role"].map(may))).toEqual(["f", "f", "t"]);
+  });
+
+  it.each(PUBLIC_FUNCTIONS)("%s runs as its caller, with an empty search_path", async (name) => {
+    expect(
+      await sql(
+        `select prosecdef || ' ' || array_to_string(proconfig, ',') from pg_catalog.pg_proc where oid = '${name}'::regprocedure;`,
+      ),
+    ).toBe('false search_path=""');
   });
 
   it("the schema private is used by the server only", async () => {
