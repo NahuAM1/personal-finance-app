@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
   AlertDialog,
@@ -538,10 +539,8 @@ export function InvestmentsOverview({ investments, onDelete, onUpdate }: Investm
 
             <div className='space-y-2'>
               <Label htmlFor='edit-amount'>Monto</Label>
-              <Input
+              <NumericInput
                 id='edit-amount'
-                type='number'
-                step='0.01'
                 value={editAmount}
                 onChange={(e) => setEditAmount(e.target.value)}
               />
@@ -550,10 +549,8 @@ export function InvestmentsOverview({ investments, onDelete, onUpdate }: Investm
             <div className='grid grid-cols-2 gap-4'>
               <div className='space-y-2'>
                 <Label htmlFor='edit-rate'>TNA %</Label>
-                <Input
+                <NumericInput
                   id='edit-rate'
-                  type='number'
-                  step='0.01'
                   value={editAnnualRate}
                   onChange={(e) => setEditAnnualRate(e.target.value)}
                 />

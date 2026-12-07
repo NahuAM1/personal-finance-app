@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Info, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
   Dialog,
@@ -349,10 +350,7 @@ export function TripExpenseForm({
               {acceptedMembers.map((m) => (
                 <div key={m.id} className='flex items-center gap-3 min-w-0'>
                   <span className='text-sm flex-1 min-w-0 truncate'>{m.display_name}</span>
-                  <Input
-                    type='number'
-                    inputMode='decimal'
-                    step='0.01'
+                  <NumericInput
                     min='0'
                     className='w-28 shrink-0'
                     placeholder={splitMethod === 'percentage' ? '%' : '0.00'}

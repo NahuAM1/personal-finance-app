@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { ArrowLeft, Trash2, Pencil, Save, X, Store, Calendar, Loader2, ZoomIn } from 'lucide-react';
 import type { Ticket, TicketItem } from '@/types/database';
 import { format } from 'date-fns';
@@ -36,6 +37,9 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
   const [loading, setLoading] = useState(true);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<Partial<TicketItem>>({});
+  // Text drafts so decimals can be typed ("1." would be lost if the field held a number)
+  const [quantityDraft, setQuantityDraft] = useState('');
+  const [unitPriceDraft, setUnitPriceDraft] = useState('');
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [ticketToDelete, setTicketToDelete] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<string | null>(null);
@@ -73,6 +77,8 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
       total_price: item.total_price,
       category: item.category,
     });
+    setQuantityDraft(String(item.quantity ?? ''));
+    setUnitPriceDraft(String(item.unit_price ?? ''));
   };
 
   const cancelEditing = () => {
@@ -239,18 +245,22 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
                             aria-label="Nombre del producto"
                             className="col-span-2 hover:border-purple-300 focus-visible:border-purple-500 focus-visible:ring-purple-500/20"
                           />
-                          <Input
-                            type="number"
-                            value={editValues.quantity || 0}
-                            onChange={(e) => setEditValues({ ...editValues, quantity: parseFloat(e.target.value) })}
+                          <NumericInput
+                            value={quantityDraft}
+                            onChange={(e) => {
+                              setQuantityDraft(e.target.value);
+                              setEditValues({ ...editValues, quantity: parseFloat(e.target.value) });
+                            }}
                             placeholder="Cantidad"
                             aria-label="Cantidad"
                             className="hover:border-purple-300 focus-visible:border-purple-500 focus-visible:ring-purple-500/20"
                           />
-                          <Input
-                            type="number"
-                            value={editValues.unit_price || 0}
-                            onChange={(e) => setEditValues({ ...editValues, unit_price: parseFloat(e.target.value), total_price: parseFloat(e.target.value) * (editValues.quantity || 1) })}
+                          <NumericInput
+                            value={unitPriceDraft}
+                            onChange={(e) => {
+                              setUnitPriceDraft(e.target.value);
+                              setEditValues({ ...editValues, unit_price: parseFloat(e.target.value), total_price: parseFloat(e.target.value) * (editValues.quantity || 1) });
+                            }}
                             placeholder="Precio unitario"
                             aria-label="Precio unitario"
                             className="hover:border-purple-300 focus-visible:border-purple-500 focus-visible:ring-purple-500/20"

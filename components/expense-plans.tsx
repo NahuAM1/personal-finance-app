@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
@@ -253,11 +254,9 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
               <div className='space-y-2 min-w-0'>
                 <Label htmlFor='plan-amount'>Monto Estimado</Label>
                 <div className='grid grid-cols-[minmax(0,1fr)_auto] gap-2'>
-                  <Input
+                  <NumericInput
                     id='plan-amount'
                     name='plan-amount'
-                    type='number'
-                    inputMode='decimal'
                     placeholder='0.00'
                     value={newPlan.targetAmount}
                     onChange={(e) =>
@@ -265,7 +264,6 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
                     }
                     required
                     min={0}
-                    step='0.01'
                     autoComplete='off'
                     className='min-w-0 tabular-nums'
                   />
@@ -374,16 +372,13 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
 
                 {progress < 100 && (
                   <div className='flex min-w-0 gap-2 pt-2 border-t border-emerald-100 dark:border-emerald-800'>
-                    <Input
-                      type='number'
-                      inputMode='decimal'
+                    <NumericInput
                       placeholder='Agregar monto...'
                       value={addAmount[plan.id] || ''}
                       onChange={(e) =>
                         setAddAmount({ ...addAmount, [plan.id]: e.target.value })
                       }
                       min={0}
-                      step='0.01'
                       autoComplete='off'
                       className='min-w-0 tabular-nums'
                     />

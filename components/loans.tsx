@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
@@ -392,15 +393,12 @@ export function Loans({
 
                   <div className='space-y-2'>
                     <Label htmlFor='interest-rate'>Tasa de Interes (%)</Label>
-                    <Input
+                    <NumericInput
                       id='interest-rate'
-                      type='number'
-                      inputMode='decimal'
                       placeholder='0'
                       value={form.interestRate}
                       onChange={(e) => setForm({ ...form, interestRate: e.target.value })}
                       min={0}
-                      step='0.01'
                       autoComplete='off'
                       className='tabular-nums'
                     />
@@ -455,10 +453,9 @@ export function Loans({
                         ))}
                       </div>
                     )}
-                    <Input
+                    <NumericInput
+                      decimals={false}
                       id='installments-count'
-                      type='number'
-                      inputMode='numeric'
                       placeholder='1'
                       value={form.installmentsCount}
                       onChange={(e) => setForm({ ...form, installmentsCount: e.target.value })}

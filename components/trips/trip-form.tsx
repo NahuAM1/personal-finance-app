@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -159,11 +160,8 @@ export function TripForm({ open, trip, onClose, onSubmit }: TripFormProps): Reac
           <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
             <div className='space-y-2 min-w-0'>
               <Label htmlFor='trip-budget'>Presupuesto (opcional)</Label>
-              <Input
+              <NumericInput
                 id='trip-budget'
-                type='number'
-                inputMode='decimal'
-                step='0.01'
                 min='0'
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}

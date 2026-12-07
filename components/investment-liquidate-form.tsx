@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -332,10 +333,8 @@ export function InvestmentLiquidateForm({ investments, onLiquidate, onCurrencySa
                   Vender todo
                 </Button>
               </div>
-              <Input
+              <NumericInput
                 id='units-to-sell'
-                type='number'
-                step='0.01'
                 placeholder={`Máx: ${totalCurrencyUnits.toFixed(2)}`}
                 value={unitsToSell}
                 onChange={(e) => {

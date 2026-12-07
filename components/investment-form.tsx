@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -379,12 +380,9 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
               <div className='grid gap-4 md:grid-cols-2'>
                 <div className='space-y-2'>
                   <Label htmlFor='crypto-price-usd'>Precio USD (referencia)</Label>
-                  <Input
+                  <NumericInput
                     id='crypto-price-usd'
                     name='crypto-price-usd'
-                    type='number'
-                    inputMode='decimal'
-                    step='0.01'
                     value={cryptoPriceUsd}
                     onChange={(e) => {
                       setCryptoPriceUsd(e.target.value);
@@ -401,12 +399,9 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
 
                 <div className='space-y-2'>
                   <Label htmlFor='crypto-price-ars'>Precio en {baseCurrency} (editable)</Label>
-                  <Input
+                  <NumericInput
                     id='crypto-price-ars'
                     name='crypto-price-ars'
-                    type='number'
-                    inputMode='decimal'
-                    step='0.01'
                     value={exchangeRate}
                     onChange={(e) => {
                       setExchangeRate(e.target.value);
@@ -465,12 +460,9 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
           {holdsForeign ? (
             <div className='min-w-0 space-y-2'>
               <Label htmlFor='investment-amount'>Monto a Invertir ({baseCurrency})</Label>
-              <Input
+              <NumericInput
                 id='investment-amount'
                 name='investment-amount'
-                type='number'
-                inputMode='decimal'
-                step='0.01'
                 placeholder='0.00'
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -492,12 +484,9 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
 
           <div className='space-y-2'>
             <Label htmlFor='annual-rate'>TNA % (opcional)</Label>
-            <Input
+            <NumericInput
               id='annual-rate'
               name='annual-rate'
-              type='number'
-              inputMode='decimal'
-              step='0.01'
               placeholder='45.00'
               value={annualRate}
               onChange={(e) => setAnnualRate(e.target.value)}
