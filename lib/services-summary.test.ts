@@ -46,11 +46,12 @@ function item(overrides: Partial<ServiceWithStatus> & { service?: Service } = {}
 }
 
 describe('summarizeServicesMonth', () => {
-  it('adds what was really paid and what is still pending for active services', () => {
+  it('splits the expected monthly amounts of active services into paid and pending', () => {
     const items = [
       item({ service: service({ id: 'a', amount: 28450 }), status: 'pending' }),
       item({ service: service({ id: 'b', amount: 20000 }), status: 'pending' }),
-      // Paid at a different amount than expected: the paid total uses the linked transaction.
+      // Paid at a different amount than expected: the month total keeps the expected amount,
+      // as the Total mensual of the previous screen did.
       item({ service: service({ id: 'c', amount: 30000 }), status: 'paid', linkedTransaction: paidTx(37550, '2026-12-03') }),
       item({ service: service({ id: 'd', amount: 18250 }), status: 'paid', linkedTransaction: paidTx(18250, '2026-12-01') }),
     ];
@@ -58,9 +59,9 @@ describe('summarizeServicesMonth', () => {
     expect(summarizeServicesMonth(items)).toEqual({
       totalCount: 4,
       paidCount: 2,
-      paidAmount: 55800,
+      paidAmount: 48250,
       pendingAmount: 48450,
-      total: 104250,
+      total: 96700,
     });
   });
 

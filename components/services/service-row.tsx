@@ -44,13 +44,11 @@ interface ServiceRowProps {
 /** One "Vencimientos del mes" row: icon, name, due or pay date, amount and the status pill. */
 export function ServiceRow({ item, tone, meta, onPay, onEdit, onDelete }: ServiceRowProps): React.JSX.Element {
   const { format: formatCurrency } = useCurrency();
-  const { service, status, linkedTransaction } = item;
+  const { service, status } = item;
   const isPaid = status === 'paid';
-  // A paid row shows what was really paid, which is what the month summary adds up.
-  const amount = isPaid && linkedTransaction ? linkedTransaction.amount : service.amount;
-  const original = isPaid && linkedTransaction
-    ? { amount: linkedTransaction.original_amount, currency: linkedTransaction.currency }
-    : { amount: service.original_amount, currency: service.currency };
+  // The row shows the service's expected monthly amount, which is what the month summary adds up.
+  const amount = service.amount;
+  const original = { amount: service.original_amount, currency: service.currency };
   // Only a manual pending service is paid from here; automatic ones are generated on load
   // and a payment is never undone from this list.
   const canPay = tone !== 'inactive' && !isPaid && service.mode === 'manual';
@@ -72,6 +70,9 @@ export function ServiceRow({ item, tone, meta, onPay, onEdit, onDelete }: Servic
             <span className='flex min-w-0 flex-col'>
               <span className='truncate text-title-sm text-foreground'>{service.name}</span>
               <span className={cn('truncate text-label', META_TONE[tone])}>{meta}</span>
+              {service.notes && (
+                <span className='truncate text-label italic text-muted-foreground'>{service.notes}</span>
+              )}
               <span className='sr-only'>
                 {service.mode === 'automatic' ? '. Automático' : '. Manual'}. Ver opciones
               </span>

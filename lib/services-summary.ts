@@ -6,11 +6,11 @@ import type { ServiceWithStatus } from '@/lib/services';
 export interface ServicesMonthSummary {
   totalCount: number;
   paidCount: number;
-  /** What was really paid this month: the linked transactions' amounts. */
+  /** Expected monthly amount of the services already paid this month. */
   paidAmount: number;
-  /** Expected amount of the services still pending this month. */
+  /** Expected monthly amount of the services still pending this month. */
   pendingAmount: number;
-  /** paidAmount + pendingAmount, so the card's figures always add up. */
+  /** Sum of the expected monthly amounts (the previous screen's "Total mensual"). */
   total: number;
 }
 
@@ -30,7 +30,7 @@ export function summarizeServicesMonth(items: ServiceWithStatus[]): ServicesMont
   for (const item of active) {
     if (item.status === 'paid') {
       paidCount += 1;
-      paidAmount += item.linkedTransaction?.amount ?? item.service.amount;
+      paidAmount += item.service.amount;
     } else {
       pendingAmount += item.service.amount;
     }
