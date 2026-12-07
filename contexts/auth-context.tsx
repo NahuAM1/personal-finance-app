@@ -6,6 +6,7 @@ import type { User } from '@supabase/supabase-js';
 import { useRouter } from 'next/navigation';
 import { USER_ROLES } from '@/types/database';
 import type { UserRole } from '@/types/database';
+import { clearPersonalDataCaches } from '@/lib/pwa/data-cache';
 
 interface AuthContextType {
   user: User | null;
@@ -77,6 +78,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setUser(sessionUser);
         setRole(getRoleFromUser(sessionUser));
         setLoading(false);
+        if (event === 'SIGNED_OUT') {
+          // Also covers an expired session or a sign out from another tab.
+          void clearPersonalDataCaches();
+        }
         if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
           routerRef.current.refresh();
         }
@@ -111,6 +116,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
+    if (!error) {
+      // The offline copy of the user's data must not outlive the session.
+      await clearPersonalDataCaches();
+    }
     return { error };
   }, []);
 
