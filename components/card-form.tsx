@@ -127,16 +127,16 @@ export function CardForm({ initialData, onSubmit, onCancel }: CardFormProps): Re
       </div>
 
       {error && (
-        <p role='alert' className='text-sm text-red-600 dark:text-red-400'>
+        <p role='alert' className='text-sm text-destructive'>
           {error}
         </p>
       )}
 
       <div className='flex gap-3 pt-2'>
-        <Button type='submit' className='flex-1' disabled={submitting}>
+        <Button type='submit' size='lg' className='min-w-0 flex-1' disabled={submitting}>
           {initialData ? 'Guardar cambios' : 'Crear tarjeta'}
         </Button>
-        <Button type='button' variant='ghost' onClick={onCancel} disabled={submitting}>
+        <Button type='button' variant='ghost' size='lg' onClick={onCancel} disabled={submitting}>
           Cancelar
         </Button>
       </div>

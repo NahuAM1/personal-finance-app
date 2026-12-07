@@ -1,13 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Fragment, useState } from 'react';
+import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
@@ -34,7 +28,17 @@ import {
 } from '@/components/ui/dialog';
 import { format, isPast, isToday, addMonths, parseISO, getMonth, getYear } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { CheckCircle2, Clock, AlertCircle, CreditCard, Calendar, Trash2, Edit2, ChevronsRight } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  CreditCard,
+  Calendar,
+  Trash2,
+  Edit2,
+  ChevronsRight,
+  ChevronDown,
+} from 'lucide-react';
 import { useCurrency } from '@/hooks/use-currency';
 import { OriginalAmount } from '@/components/currency/original-amount';
 import type { CreditPurchase, CreditInstallment } from '@/types/database';
@@ -230,184 +234,240 @@ export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpd
     0
   );
 
+  type EnrichedPurchase = (typeof enrichedPurchases)[number];
+
+  // Presentation only: overdue dates read as danger, dates with an unpaid installment this month as warning.
+  const dueDateTone = (data: EnrichedPurchase): string =>
+    data.hasOverdue ? 'text-destructive' : data.currentMonthTotal > 0 ? 'text-warning' : 'text-foreground';
+
+  const renderStatusBadge = (data: EnrichedPurchase) =>
+    data.isCompleted ? (
+      <Badge variant='success' className='shrink-0'>
+        <CheckCircle2 className='h-3 w-3' aria-hidden='true' />
+        Completado
+      </Badge>
+    ) : data.hasOverdue ? (
+      <Badge variant='destructive' className='shrink-0'>
+        <AlertCircle className='h-3 w-3' aria-hidden='true' />
+        Vencida
+      </Badge>
+    ) : (
+      <Badge variant='secondary' className='shrink-0'>
+        <Clock className='h-3 w-3' aria-hidden='true' />
+        En progreso
+      </Badge>
+    );
+
+  const renderMeta = (data: EnrichedPurchase, cardLabel: string | null) => (
+    <p className='mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1 text-label text-muted-foreground'>
+      <span>{data.purchase.category}</span>
+      {cardLabel && (
+        <>
+          <span aria-hidden='true'>·</span>
+          <span className='flex min-w-0 items-center gap-1 break-words'>
+            <CreditCard className='h-3 w-3 shrink-0' aria-hidden='true' />
+            {cardLabel}
+          </span>
+        </>
+      )}
+    </p>
+  );
+
+  const renderActions = (data: EnrichedPurchase) => (
+    <div className='flex items-center justify-end gap-1'>
+      {!data.isCompleted && (
+        <Button
+          variant='ghost'
+          size='icon'
+          onClick={() => handlePushClick(data.purchase.id)}
+          title='Mover cuotas pendientes al mes siguiente'
+          aria-label='Mover cuotas pendientes al mes siguiente'
+        >
+          <ChevronsRight className='h-4 w-4 text-primary' />
+        </Button>
+      )}
+      <Button
+        variant='ghost'
+        size='icon'
+        onClick={() => handleEditClick(data.purchase)}
+        title={data.paidCount === 0 ? 'Editar compra' : 'Cambiar tarjeta'}
+        aria-label={data.paidCount === 0 ? 'Editar compra' : 'Cambiar tarjeta'}
+      >
+        <Edit2 className='h-4 w-4' />
+      </Button>
+      {!data.isCompleted && (
+        <Button
+          variant='ghost'
+          size='icon'
+          onClick={() => handleDeleteClick(data.purchase)}
+          aria-label='Eliminar'
+          className='text-destructive hover:bg-error-container hover:text-error-on-container'
+        >
+          <Trash2 className='h-4 w-4' />
+        </Button>
+      )}
+    </div>
+  );
+
+  const renderInstallmentDetails = (data: EnrichedPurchase) => (
+    <details className='group'>
+      <summary className='flex min-h-11 cursor-pointer list-none items-center gap-1 text-label text-primary hover:underline [&::-webkit-details-marker]:hidden'>
+        Ver detalle de cuotas
+        <ChevronDown className='h-4 w-4 transition-transform group-open:rotate-180' aria-hidden='true' />
+      </summary>
+      <div className='mt-1 max-h-48 space-y-2 overflow-y-auto'>
+        {data.installments.map((installment) => {
+          const isOverdue =
+            !installment.paid &&
+            isPast(new Date(installment.due_date)) &&
+            !isToday(new Date(installment.due_date));
+
+          return (
+            <div
+              key={installment.id}
+              className={`flex items-center justify-between gap-3 rounded-md px-3 py-2 text-label ${
+                installment.paid
+                  ? 'bg-brand-soft text-success'
+                  : isOverdue
+                  ? 'bg-error-container text-error-on-container'
+                  : 'bg-muted text-foreground'
+              }`}
+            >
+              <span className='flex shrink-0 items-center gap-1.5'>
+                {installment.paid ? (
+                  <CheckCircle2 className='h-3.5 w-3.5' aria-hidden='true' />
+                ) : isOverdue ? (
+                  <AlertCircle className='h-3.5 w-3.5' aria-hidden='true' />
+                ) : (
+                  <Clock className='h-3.5 w-3.5' aria-hidden='true' />
+                )}
+                Cuota {installment.installment_number}
+              </span>
+              <div className='flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-0.5'>
+                <span className='text-right font-semibold tabular-nums'>
+                  {formatCurrency(installment.amount)}
+                  <OriginalAmount originalAmount={installment.original_amount} currency={installment.currency} className='text-right' />
+                </span>
+                <span className='opacity-75 tabular-nums'>
+                  {format(new Date(installment.due_date), 'dd/MM/yy')}
+                </span>
+                {installment.paid && installment.paid_date && (
+                  <span className='opacity-75 tabular-nums'>
+                    ✓ {format(new Date(installment.paid_date), 'dd/MM/yy')}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </details>
+  );
+
   if (enrichedPurchases.length === 0) {
     return (
       <Card>
-        <CardContent className='pt-6'>
-          <div className='text-center py-12'>
-            <CreditCard className='h-16 w-16 text-gray-400 dark:text-gray-600 mx-auto mb-4' />
-            <h3 className='text-lg font-semibold text-gray-700 dark:text-gray-300 mb-2'>
-              No hay compras con tarjeta registradas
-            </h3>
-            <p className='text-gray-500 dark:text-gray-400'>
-              Las compras en cuotas aparecerán aquí
-            </p>
+        <div className='flex flex-col items-center px-4 py-12 text-center'>
+          <div className='mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted'>
+            <CreditCard className='h-8 w-8 text-muted-foreground' aria-hidden='true' />
           </div>
-        </CardContent>
+          <h3 className='mb-1 text-title text-foreground'>
+            No hay compras con tarjeta registradas
+          </h3>
+          <p className='text-sm text-muted-foreground'>
+            Las compras en cuotas aparecerán aquí
+          </p>
+        </div>
       </Card>
     );
   }
 
   return (
     <div className='space-y-4'>
-      <Card>
-        <CardHeader>
-          <CardTitle>Compras con Tarjeta de Crédito</CardTitle>
-          <CardDescription>
+      <section className='space-y-3'>
+        <div>
+          <h2 className='text-headline-sm text-foreground'>Compras con Tarjeta de Crédito</h2>
+          <p className='text-sm text-muted-foreground'>
             Visualiza el progreso de todas tus compras en cuotas
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className='grid grid-cols-1 md:grid-cols-3 gap-3'>
-            <div className='p-3 rounded-lg bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800'>
-              <div className='text-xs text-blue-700 dark:text-blue-300 capitalize'>
-                Total este mes ({currentMonthLabel})
-              </div>
-              <div className='text-xl font-bold text-blue-900 dark:text-blue-100 tabular-nums mt-1'>
-                {formatCurrency(totalCurrentMonth)}
-              </div>
-            </div>
-            <div className='p-3 rounded-lg bg-indigo-50 dark:bg-indigo-950 border border-indigo-200 dark:border-indigo-800'>
-              <div className='text-xs text-indigo-700 dark:text-indigo-300 capitalize'>
-                Total mes próximo ({nextMonthLabel})
-              </div>
-              <div className='text-xl font-bold text-indigo-900 dark:text-indigo-100 tabular-nums mt-1'>
-                {formatCurrency(totalNextMonth)}
-              </div>
-            </div>
-            <div className='p-3 rounded-lg bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800'>
-              <div className='text-xs text-amber-700 dark:text-amber-300'>
-                Total pendiente
-              </div>
-              <div className='text-xl font-bold text-amber-900 dark:text-amber-100 tabular-nums mt-1'>
-                {formatCurrency(totalPendingAll)}
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+          </p>
+        </div>
 
-      <div className='grid gap-4 md:grid-cols-2'>
-        {enrichedPurchases.map((data) => {
-          const progressPercentage = (data.paidCount / data.purchase.installments) * 100;
-          const cardLabel = cardLabelFor(data.purchase.card_id);
+        <div className='grid grid-cols-2 gap-3 lg:grid-cols-3'>
+          <Card className='col-span-2 min-w-0 p-4 lg:col-span-1'>
+            <p className='text-label text-muted-foreground'>
+              Total este mes ({currentMonthLabel})
+            </p>
+            <p className='mt-1 break-words text-headline text-foreground tabular-nums'>
+              {formatCurrency(totalCurrentMonth)}
+            </p>
+          </Card>
+          <Card className='min-w-0 p-4'>
+            <p className='text-label text-muted-foreground'>
+              Total mes próximo ({nextMonthLabel})
+            </p>
+            <p className='mt-1 break-words text-title text-foreground tabular-nums lg:text-headline'>
+              {formatCurrency(totalNextMonth)}
+            </p>
+          </Card>
+          <Card className='min-w-0 p-4'>
+            <p className='text-label text-muted-foreground'>
+              Total pendiente
+            </p>
+            <p className='mt-1 break-words text-title text-foreground tabular-nums lg:text-headline'>
+              {formatCurrency(totalPendingAll)}
+            </p>
+          </Card>
+        </div>
+      </section>
 
-          return (
-            <Card
-              key={data.purchase.id}
-              className={`${
-                data.isCompleted
-                  ? 'border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950'
-                  : data.hasOverdue
-                  ? 'border-red-300 dark:border-red-800'
-                  : ''
-              }`}
-            >
-              <CardHeader>
-                <div className='flex items-start justify-between gap-2'>
-                  <div className='flex-1'>
-                    <CardTitle className='text-lg mb-1'>
+      {/* Mobile: purchases as a list */}
+      <Card className='md:hidden'>
+        <ul className='divide-y'>
+          {enrichedPurchases.map((data) => {
+            const progressPercentage = (data.paidCount / data.purchase.installments) * 100;
+            const cardLabel = cardLabelFor(data.purchase.card_id);
+
+            return (
+              <li key={data.purchase.id} className='space-y-3 px-4 py-4'>
+                <div className='flex items-start justify-between gap-3'>
+                  <div className='min-w-0 flex-1'>
+                    <h3 className='break-words text-title-sm text-foreground'>
                       {data.purchase.description}
-                    </CardTitle>
-                    <CardDescription className='flex flex-wrap items-center gap-1'>
-                      <span>{data.purchase.category}</span>
-                      {cardLabel && (
-                        <>
-                          <span aria-hidden='true'>·</span>
-                          <span className='flex items-center gap-1'>
-                            <CreditCard className='h-3 w-3' aria-hidden='true' />
-                            {cardLabel}
-                          </span>
-                        </>
-                      )}
-                    </CardDescription>
+                    </h3>
+                    {renderMeta(data, cardLabel)}
                   </div>
-                  <div className='flex items-center gap-2'>
-                    {data.isCompleted ? (
-                      <Badge className='bg-green-600 hover:bg-green-700'>
-                        <CheckCircle2 className='h-3 w-3 mr-1' />
-                        Completado
-                      </Badge>
-                    ) : data.hasOverdue ? (
-                      <Badge variant='destructive'>
-                        <AlertCircle className='h-3 w-3 mr-1' />
-                        Vencida
-                      </Badge>
-                    ) : (
-                      <Badge variant='secondary'>
-                        <Clock className='h-3 w-3 mr-1' />
-                        En progreso
-                      </Badge>
-                    )}
-                    {!data.isCompleted && (
-                      <Button
-                        variant='ghost'
-                        size='sm'
-                        onClick={() => handlePushClick(data.purchase.id)}
-                        title='Mover cuotas pendientes al mes siguiente'
-                      >
-                        <ChevronsRight className='h-4 w-4 text-blue-600' />
-                      </Button>
-                    )}
-                    <Button
-                      variant='ghost'
-                      size='sm'
-                      onClick={() => handleEditClick(data.purchase)}
-                      title={data.paidCount === 0 ? 'Editar compra' : 'Cambiar tarjeta'}
-                    >
-                      <Edit2 className='h-4 w-4' />
-                    </Button>
-                    {!data.isCompleted && (
-                      <Button
-                        variant='ghost'
-                        size='sm'
-                        onClick={() => handleDeleteClick(data.purchase)}
-                      >
-                        <Trash2 className='h-4 w-4 text-red-600' />
-                      </Button>
-                    )}
-                  </div>
+                  {renderStatusBadge(data)}
                 </div>
-              </CardHeader>
 
-              <CardContent className='space-y-4'>
                 {/* Progress bar */}
-                <div className='space-y-2'>
-                  <div className='flex items-center justify-between text-sm'>
-                    <span className='text-gray-600 dark:text-gray-400'>
-                      Progreso
-                    </span>
-                    <span className='font-semibold'>
+                <div className='space-y-1.5'>
+                  <div className='flex items-center justify-between text-label'>
+                    <span className='text-muted-foreground'>Progreso</span>
+                    <span className='text-foreground tabular-nums'>
                       {data.paidCount}/{data.purchase.installments} cuotas
                     </span>
                   </div>
-                  <Progress value={progressPercentage} className='h-2' />
+                  <Progress value={progressPercentage} className='h-1.5' />
                 </div>
 
                 {/* Financial summary */}
-                <div className='grid grid-cols-3 gap-2 text-sm'>
-                  <div className='text-center p-2 bg-gray-100 dark:bg-gray-800 rounded'>
-                    <div className='text-xs text-gray-600 dark:text-gray-400 mb-1'>
-                      Total
-                    </div>
-                    <div className='font-bold text-gray-900 dark:text-gray-100'>
+                <div className='grid grid-cols-3 gap-2'>
+                  <div className='min-w-0 break-words'>
+                    <div className='text-label text-muted-foreground'>Total</div>
+                    <div className='text-sm font-semibold text-foreground tabular-nums'>
                       {formatCurrency(data.purchase.total_amount)}
                       <OriginalAmount originalAmount={data.purchase.original_amount} currency={data.purchase.currency} />
                     </div>
                   </div>
-                  <div className='text-center p-2 bg-green-100 dark:bg-green-900 rounded'>
-                    <div className='text-xs text-green-700 dark:text-green-300 mb-1'>
-                      Pagado
-                    </div>
-                    <div className='font-bold text-green-800 dark:text-green-200'>
+                  <div className='min-w-0 break-words'>
+                    <div className='text-label text-muted-foreground'>Pagado</div>
+                    <div className='text-sm font-semibold text-foreground tabular-nums'>
                       {formatCurrency(data.totalPaid)}
                     </div>
                   </div>
-                  <div className='text-center p-2 bg-amber-100 dark:bg-amber-900 rounded'>
-                    <div className='text-xs text-amber-700 dark:text-amber-300 mb-1'>
-                      Pendiente
-                    </div>
-                    <div className='font-bold text-amber-800 dark:text-amber-200'>
+                  <div className='min-w-0 break-words'>
+                    <div className='text-label text-muted-foreground'>Pendiente</div>
+                    <div className='text-sm font-semibold text-foreground tabular-nums'>
                       {formatCurrency(data.totalPending)}
                     </div>
                   </div>
@@ -415,20 +475,20 @@ export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpd
 
                 {/* This month / Next month summary */}
                 {!data.isCompleted && (
-                  <div className='grid grid-cols-2 gap-2 text-sm'>
-                    <div className='p-2 bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded'>
-                      <div className='text-xs text-blue-700 dark:text-blue-300 mb-1 capitalize'>
+                  <div className='grid grid-cols-2 gap-2'>
+                    <div className='min-w-0 break-words'>
+                      <div className='text-label text-muted-foreground'>
                         Este mes ({currentMonthLabel})
                       </div>
-                      <div className='font-bold text-blue-900 dark:text-blue-100'>
+                      <div className='text-sm font-semibold text-foreground tabular-nums'>
                         {formatCurrency(data.currentMonthTotal)}
                       </div>
                     </div>
-                    <div className='p-2 bg-indigo-50 dark:bg-indigo-950 border border-indigo-200 dark:border-indigo-800 rounded'>
-                      <div className='text-xs text-indigo-700 dark:text-indigo-300 mb-1 capitalize'>
+                    <div className='min-w-0 break-words'>
+                      <div className='text-label text-muted-foreground'>
                         Mes próximo ({nextMonthLabel})
                       </div>
-                      <div className='font-bold text-indigo-900 dark:text-indigo-100'>
+                      <div className='text-sm font-semibold text-foreground tabular-nums'>
                         {formatCurrency(data.nextMonthTotal)}
                       </div>
                     </div>
@@ -437,74 +497,116 @@ export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpd
 
                 {/* Next installment info */}
                 {!data.isCompleted && data.nextDueDate && (
-                  <div className='flex items-center justify-between p-3 bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded'>
-                    <div className='flex items-center gap-2 text-sm text-blue-700 dark:text-blue-300'>
-                      <Calendar className='h-4 w-4' />
+                  <div className='flex items-center justify-between gap-3 rounded-md bg-muted px-3 py-2'>
+                    <div className='flex items-center gap-2 text-sm text-muted-foreground'>
+                      <Calendar className='h-4 w-4' aria-hidden='true' />
                       <span>Próxima cuota:</span>
                     </div>
-                    <div className='text-sm font-semibold text-blue-900 dark:text-blue-100'>
+                    <div className={`text-sm font-semibold tabular-nums ${dueDateTone(data)}`}>
                       {format(new Date(data.nextDueDate), "dd 'de' MMM", { locale: es })}
                     </div>
                   </div>
                 )}
 
                 {/* Installments list */}
-                <details className='group'>
-                  <summary className='cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100'>
-                    Ver detalle de cuotas
-                  </summary>
-                  <div className='mt-3 space-y-2 max-h-48 overflow-y-auto'>
-                    {data.installments.map((installment) => {
-                      const isOverdue =
-                        !installment.paid &&
-                        isPast(new Date(installment.due_date)) &&
-                        !isToday(new Date(installment.due_date));
+                {renderInstallmentDetails(data)}
 
-                      return (
-                        <div
-                          key={installment.id}
-                          className={`flex items-center justify-between p-2 rounded text-xs ${
-                            installment.paid
-                              ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200'
-                              : isOverdue
-                              ? 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-200'
-                              : 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200'
-                          }`}
-                        >
-                          <span className='flex items-center gap-1'>
-                            {installment.paid ? (
-                              <CheckCircle2 className='h-3 w-3' />
-                            ) : isOverdue ? (
-                              <AlertCircle className='h-3 w-3' />
-                            ) : (
-                              <Clock className='h-3 w-3' />
-                            )}
-                            Cuota {installment.installment_number}
-                          </span>
-                          <div className='flex items-center gap-2'>
-                            <span className='font-semibold text-right'>
-                              {formatCurrency(installment.amount)}
-                              <OriginalAmount originalAmount={installment.original_amount} currency={installment.currency} className='text-right' />
-                            </span>
-                            <span className='text-xs opacity-75'>
-                              {format(new Date(installment.due_date), 'dd/MM/yy')}
-                            </span>
-                            {installment.paid && installment.paid_date && (
-                              <span className='text-xs opacity-75'>
-                                ✓ {format(new Date(installment.paid_date), 'dd/MM/yy')}
-                              </span>
-                            )}
+                {renderActions(data)}
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+
+      {/* Tablet and desktop: purchases as a table */}
+      <Card className='hidden overflow-hidden md:block'>
+        <div className='overflow-x-auto'>
+          <table className='w-full text-sm'>
+            <thead>
+              <tr className='border-b bg-muted text-left text-label text-muted-foreground'>
+                <th scope='col' className='px-4 py-3 font-medium'>Compra</th>
+                <th scope='col' className='px-3 py-3 font-medium'>Progreso</th>
+                <th scope='col' className='px-3 py-3 font-medium'>Próxima cuota</th>
+                <th scope='col' className='px-3 py-3 text-right font-medium'>
+                  Este mes ({currentMonthLabel})
+                </th>
+                <th scope='col' className='px-3 py-3 text-right font-medium'>
+                  Mes próximo ({nextMonthLabel})
+                </th>
+                <th scope='col' className='px-3 py-3 text-right font-medium'>Pendiente</th>
+                <th scope='col' className='px-3 py-3'>
+                  <span className='sr-only'>Acciones</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {enrichedPurchases.map((data) => {
+                const progressPercentage = (data.paidCount / data.purchase.installments) * 100;
+                const cardLabel = cardLabelFor(data.purchase.card_id);
+
+                return (
+                  <Fragment key={data.purchase.id}>
+                    <tr className='align-top'>
+                      <td className='px-4 pt-3'>
+                        <div className='min-w-[9rem] space-y-1.5'>
+                          <div>
+                            <p className='break-words text-title-sm text-foreground'>
+                              {data.purchase.description}
+                            </p>
+                            {renderMeta(data, cardLabel)}
                           </div>
+                          {renderStatusBadge(data)}
                         </div>
-                      );
-                    })}
-                  </div>
-                </details>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+                      </td>
+                      <td className='px-3 pt-3'>
+                        <div className='w-28 space-y-1.5 pt-1'>
+                          <Progress value={progressPercentage} className='h-1.5' />
+                          <p className='text-label text-muted-foreground tabular-nums'>
+                            {data.paidCount}/{data.purchase.installments} cuotas
+                          </p>
+                        </div>
+                      </td>
+                      <td className='whitespace-nowrap px-3 pt-3'>
+                        {!data.isCompleted && data.nextDueDate && (
+                          <span className={`font-semibold tabular-nums ${dueDateTone(data)}`}>
+                            {format(new Date(data.nextDueDate), "dd 'de' MMM", { locale: es })}
+                          </span>
+                        )}
+                      </td>
+                      <td className='whitespace-nowrap px-3 pt-3 text-right tabular-nums text-foreground'>
+                        {!data.isCompleted && formatCurrency(data.currentMonthTotal)}
+                      </td>
+                      <td className='whitespace-nowrap px-3 pt-3 text-right tabular-nums text-foreground'>
+                        {!data.isCompleted && formatCurrency(data.nextMonthTotal)}
+                      </td>
+                      <td className='whitespace-nowrap px-3 pt-3 text-right'>
+                        <p className='font-semibold text-foreground tabular-nums'>
+                          {formatCurrency(data.totalPending)}
+                        </p>
+                        <p className='text-label text-muted-foreground tabular-nums'>
+                          Pagado {formatCurrency(data.totalPaid)}
+                        </p>
+                        <p className='text-label text-muted-foreground tabular-nums'>
+                          Total {formatCurrency(data.purchase.total_amount)}
+                        </p>
+                        <OriginalAmount originalAmount={data.purchase.original_amount} currency={data.purchase.currency} className='text-right' />
+                      </td>
+                      <td className='px-3 pt-1.5'>
+                        {renderActions(data)}
+                      </td>
+                    </tr>
+                    <tr className='border-b last:border-b-0'>
+                      <td colSpan={7} className='px-4 pb-2'>
+                        {renderInstallmentDetails(data)}
+                      </td>
+                    </tr>
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       {/* Delete Confirmation Dialog */}
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
@@ -525,7 +627,7 @@ export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpd
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDelete}
-              className='bg-red-600 hover:bg-red-700'
+              className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
             >
               Eliminar
             </AlertDialogAction>
@@ -564,7 +666,7 @@ export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpd
                     onChange={(e) => setEditTotalAmount(e.target.value)}
                   />
                   {purchaseToEdit && editTotalAmount && (
-                    <p className='text-xs text-gray-500'>
+                    <p className='text-label text-muted-foreground tabular-nums'>
                       Cuota mensual: {formatCurrency(Number.parseFloat(editTotalAmount) / purchaseToEdit.installments, purchaseToEdit.currency)}
                     </p>
                   )}
@@ -578,8 +680,8 @@ export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpd
             </div>
 
             {!editCardOnly && (
-              <div className='p-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded'>
-                <p className='text-xs text-amber-800 dark:text-amber-200'>
+              <div className='rounded-md bg-warning-container p-3'>
+                <p className='text-label text-warning-on-container'>
                   <strong>Nota:</strong> Solo puedes editar compras que no tengan cuotas pagadas.
                 </p>
               </div>
@@ -589,7 +691,7 @@ export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpd
             <Button variant='outline' onClick={() => setEditDialogOpen(false)}>
               Cancelar
             </Button>
-            <Button onClick={confirmEdit} className='bg-blue-600 hover:bg-blue-700'>
+            <Button onClick={confirmEdit}>
               Guardar Cambios
             </Button>
           </DialogFooter>
@@ -608,10 +710,7 @@ export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpd
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmPush}
-              className='bg-blue-600 hover:bg-blue-700'
-            >
+            <AlertDialogAction onClick={confirmPush}>
               Mover cuotas
             </AlertDialogAction>
           </AlertDialogFooter>

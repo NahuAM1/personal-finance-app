@@ -38,18 +38,17 @@ function CardRow({ card, onEdit, onDelete }: CardRowProps): React.JSX.Element {
   const label: string = formatCardLabel(card);
 
   return (
-    <li className='flex items-center justify-between gap-3 py-3'>
+    <li className='flex min-h-14 items-center justify-between gap-3 px-4 py-3'>
       <div className='flex items-center gap-3 min-w-0'>
-        <div className='p-2 bg-gradient-to-br from-blue-100 to-indigo-100 dark:from-blue-900 dark:to-indigo-900 rounded-xl shrink-0'>
-          <CreditCard className='h-4 w-4 text-blue-600 dark:text-blue-400' aria-hidden='true' />
+        <div className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary'>
+          <CreditCard className='h-5 w-5' aria-hidden='true' />
         </div>
-        <span className='text-sm font-medium break-words'>{label}</span>
+        <span className='min-w-0 text-title-sm text-foreground break-words'>{label}</span>
       </div>
       <div className='flex items-center gap-1 shrink-0'>
         <Button
           variant='ghost'
-          size='sm'
-          className='px-2'
+          size='icon'
           onClick={() => onEdit(card)}
           aria-label={`Editar ${label}`}
         >
@@ -57,8 +56,8 @@ function CardRow({ card, onEdit, onDelete }: CardRowProps): React.JSX.Element {
         </Button>
         <Button
           variant='ghost'
-          size='sm'
-          className='px-2 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30'
+          size='icon'
+          className='text-destructive hover:bg-error-container hover:text-error-on-container'
           onClick={() => onDelete(card)}
           aria-label={`Eliminar ${label}`}
         >
@@ -125,7 +124,7 @@ export function CardsManager(): React.JSX.Element {
 
       {loading ? (
         <div className='flex items-center justify-center py-8'>
-          <div className='text-sm text-gray-500 dark:text-gray-400'>Cargando tarjetas...</div>
+          <div className='text-sm text-muted-foreground'>Cargando tarjetas...</div>
         </div>
       ) : view !== 'list' ? (
         <CardForm
@@ -135,22 +134,24 @@ export function CardsManager(): React.JSX.Element {
           onCancel={backToList}
         />
       ) : cards.length === 0 ? (
-        <div className='text-center py-6'>
-          <CreditCard className='h-12 w-12 text-gray-400 mx-auto mb-3' aria-hidden='true' />
-          <h3 className='text-base font-medium text-gray-900 dark:text-gray-100 mb-1'>
+        <div className='flex flex-col items-center py-6 text-center'>
+          <div className='mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-muted'>
+            <CreditCard className='h-7 w-7 text-muted-foreground' aria-hidden='true' />
+          </div>
+          <h3 className='text-title text-foreground mb-1'>
             No tenés tarjetas registradas
           </h3>
-          <p className='text-sm text-gray-600 dark:text-gray-400 mb-5'>
+          <p className='text-sm text-muted-foreground mb-5'>
             Agregá tus tarjetas para indicar con cuál pagaste cada compra en cuotas
           </p>
           <Button onClick={openCreate}>
-            <PlusCircle className='h-4 w-4 mr-2' aria-hidden='true' />
+            <PlusCircle className='h-4 w-4' aria-hidden='true' />
             Agregar primera tarjeta
           </Button>
         </div>
       ) : (
         <div className='min-w-0 space-y-4'>
-          <ul className='divide-y divide-gray-100 dark:divide-gray-800 max-h-80 overflow-y-auto'>
+          <ul className='divide-y rounded-md border bg-card max-h-80 overflow-y-auto'>
             {cards.map((card: UserCard) => (
               <CardRow
                 key={card.id}
@@ -160,8 +161,8 @@ export function CardsManager(): React.JSX.Element {
               />
             ))}
           </ul>
-          <Button onClick={openCreate} className='w-full'>
-            <PlusCircle className='h-4 w-4 mr-2' aria-hidden='true' />
+          <Button onClick={openCreate} size='lg' className='w-full'>
+            <PlusCircle className='h-4 w-4' aria-hidden='true' />
             Nueva tarjeta
           </Button>
         </div>
@@ -180,7 +181,7 @@ export function CardsManager(): React.JSX.Element {
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDelete}
-              className='bg-red-600 hover:bg-red-700'
+              className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
             >
               Eliminar
             </AlertDialogAction>

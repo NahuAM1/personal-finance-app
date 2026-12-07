@@ -3,16 +3,14 @@
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { format, isPast, isToday } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { Transaction } from '@/types/database';
-import { CheckCircle2, Clock, AlertCircle, CreditCard, Calendar } from 'lucide-react';
+import { CheckCircle2, Clock, AlertCircle, CreditCard, Calendar, ChevronDown } from 'lucide-react';
 import { useCurrency } from '@/hooks/use-currency';
 
 interface CreditCardOverviewProps {
@@ -103,31 +101,29 @@ export function CreditCardOverview({ transactions }: CreditCardOverviewProps) {
   if (purchaseGroupsArray.length === 0) {
     return (
       <Card>
-        <CardContent className='pt-6'>
-          <div className='text-center py-12'>
-            <CreditCard className='h-16 w-16 text-gray-400 dark:text-gray-600 mx-auto mb-4' />
-            <h3 className='text-lg font-semibold text-gray-700 dark:text-gray-300 mb-2'>
-              No hay compras con tarjeta registradas
-            </h3>
-            <p className='text-gray-500 dark:text-gray-400'>
-              Las compras en cuotas aparecerán aquí
-            </p>
+        <div className='flex flex-col items-center px-4 py-12 text-center'>
+          <div className='mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted'>
+            <CreditCard className='h-8 w-8 text-muted-foreground' aria-hidden='true' />
           </div>
-        </CardContent>
+          <h3 className='mb-1 text-title text-foreground'>
+            No hay compras con tarjeta registradas
+          </h3>
+          <p className='text-sm text-muted-foreground'>
+            Las compras en cuotas aparecerán aquí
+          </p>
+        </div>
       </Card>
     );
   }
 
   return (
     <div className='space-y-4'>
-      <Card>
-        <CardHeader>
-          <CardTitle>Compras con Tarjeta de Crédito</CardTitle>
-          <CardDescription>
-            Visualiza el progreso de todas tus compras en cuotas
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <div>
+        <h2 className='text-headline-sm text-foreground'>Compras con Tarjeta de Crédito</h2>
+        <p className='text-sm text-muted-foreground'>
+          Visualiza el progreso de todas tus compras en cuotas
+        </p>
+      </div>
 
       <div className='grid gap-4 md:grid-cols-2'>
         {purchaseGroupsArray.map((purchase) => {
@@ -137,39 +133,30 @@ export function CreditCardOverview({ transactions }: CreditCardOverviewProps) {
           );
 
           return (
-            <Card
-              key={purchase.parentId}
-              className={`${
-                purchase.isCompleted
-                  ? 'border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950'
-                  : hasOverdueInstallment
-                  ? 'border-red-300 dark:border-red-800'
-                  : ''
-              }`}
-            >
+            <Card key={purchase.parentId} className='min-w-0'>
               <CardHeader>
-                <div className='flex items-start justify-between'>
-                  <div className='flex-1'>
-                    <CardTitle className='text-lg mb-1'>
+                <div className='flex items-start justify-between gap-3'>
+                  <div className='min-w-0 flex-1'>
+                    <h3 className='break-words text-title text-foreground'>
                       {purchase.baseDescription}
-                    </CardTitle>
-                    <CardDescription className='flex items-center gap-1'>
+                    </h3>
+                    <p className='mt-0.5 text-label text-muted-foreground'>
                       <span>{purchase.category}</span>
-                    </CardDescription>
+                    </p>
                   </div>
                   {purchase.isCompleted ? (
-                    <Badge className='bg-green-600 hover:bg-green-700'>
-                      <CheckCircle2 className='h-3 w-3 mr-1' />
+                    <Badge variant='success' className='shrink-0'>
+                      <CheckCircle2 className='h-3 w-3' aria-hidden='true' />
                       Completado
                     </Badge>
                   ) : hasOverdueInstallment ? (
-                    <Badge variant='destructive'>
-                      <AlertCircle className='h-3 w-3 mr-1' />
+                    <Badge variant='destructive' className='shrink-0'>
+                      <AlertCircle className='h-3 w-3' aria-hidden='true' />
                       Vencida
                     </Badge>
                   ) : (
-                    <Badge variant='secondary'>
-                      <Clock className='h-3 w-3 mr-1' />
+                    <Badge variant='secondary' className='shrink-0'>
+                      <Clock className='h-3 w-3' aria-hidden='true' />
                       En progreso
                     </Badge>
                   )}
@@ -178,41 +165,41 @@ export function CreditCardOverview({ transactions }: CreditCardOverviewProps) {
 
               <CardContent className='space-y-4'>
                 {/* Progress bar */}
-                <div className='space-y-2'>
-                  <div className='flex items-center justify-between text-sm'>
-                    <span className='text-gray-600 dark:text-gray-400'>
+                <div className='space-y-1.5'>
+                  <div className='flex items-center justify-between text-label'>
+                    <span className='text-muted-foreground'>
                       Progreso
                     </span>
-                    <span className='font-semibold'>
+                    <span className='text-foreground tabular-nums'>
                       {purchase.paidCount}/{purchase.totalCount} cuotas
                     </span>
                   </div>
-                  <Progress value={progressPercentage} className='h-2' />
+                  <Progress value={progressPercentage} className='h-1.5' />
                 </div>
 
                 {/* Financial summary */}
-                <div className='grid grid-cols-3 gap-2 text-sm'>
-                  <div className='text-center p-2 bg-gray-100 dark:bg-gray-800 rounded'>
-                    <div className='text-xs text-gray-600 dark:text-gray-400 mb-1'>
+                <div className='grid grid-cols-3 gap-2'>
+                  <div className='min-w-0 break-words'>
+                    <div className='text-label text-muted-foreground'>
                       Total
                     </div>
-                    <div className='font-bold text-gray-900 dark:text-gray-100'>
+                    <div className='text-sm font-semibold text-foreground tabular-nums'>
                       {formatCurrency(purchase.totalAmount)}
                     </div>
                   </div>
-                  <div className='text-center p-2 bg-green-100 dark:bg-green-900 rounded'>
-                    <div className='text-xs text-green-700 dark:text-green-300 mb-1'>
+                  <div className='min-w-0 break-words'>
+                    <div className='text-label text-muted-foreground'>
                       Pagado
                     </div>
-                    <div className='font-bold text-green-800 dark:text-green-200'>
+                    <div className='text-sm font-semibold text-foreground tabular-nums'>
                       {formatCurrency(purchase.totalPaid)}
                     </div>
                   </div>
-                  <div className='text-center p-2 bg-amber-100 dark:bg-amber-900 rounded'>
-                    <div className='text-xs text-amber-700 dark:text-amber-300 mb-1'>
+                  <div className='min-w-0 break-words'>
+                    <div className='text-label text-muted-foreground'>
                       Pendiente
                     </div>
-                    <div className='font-bold text-amber-800 dark:text-amber-200'>
+                    <div className='text-sm font-semibold text-foreground tabular-nums'>
                       {formatCurrency(purchase.totalPending)}
                     </div>
                   </div>
@@ -220,12 +207,16 @@ export function CreditCardOverview({ transactions }: CreditCardOverviewProps) {
 
                 {/* Next installment info */}
                 {!purchase.isCompleted && purchase.nextDueDate && (
-                  <div className='flex items-center justify-between p-3 bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800 rounded'>
-                    <div className='flex items-center gap-2 text-sm text-blue-700 dark:text-blue-300'>
-                      <Calendar className='h-4 w-4' />
+                  <div className='flex items-center justify-between gap-3 rounded-md bg-muted px-3 py-2'>
+                    <div className='flex items-center gap-2 text-sm text-muted-foreground'>
+                      <Calendar className='h-4 w-4' aria-hidden='true' />
                       <span>Próxima cuota:</span>
                     </div>
-                    <div className='text-sm font-semibold text-blue-900 dark:text-blue-100'>
+                    <div
+                      className={`text-sm font-semibold tabular-nums ${
+                        hasOverdueInstallment ? 'text-destructive' : 'text-foreground'
+                      }`}
+                    >
                       {format(new Date(purchase.nextDueDate), "dd 'de' MMM", { locale: es })}
                     </div>
                   </div>
@@ -233,10 +224,11 @@ export function CreditCardOverview({ transactions }: CreditCardOverviewProps) {
 
                 {/* Installments list */}
                 <details className='group'>
-                  <summary className='cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100'>
+                  <summary className='flex min-h-11 cursor-pointer list-none items-center gap-1 text-label text-primary hover:underline [&::-webkit-details-marker]:hidden'>
                     Ver detalle de cuotas
+                    <ChevronDown className='h-4 w-4 transition-transform group-open:rotate-180' aria-hidden='true' />
                   </summary>
-                  <div className='mt-3 space-y-2 max-h-48 overflow-y-auto'>
+                  <div className='mt-1 max-h-48 space-y-2 overflow-y-auto'>
                     {purchase.installments
                       .sort((a, b) => (a.current_installment || 0) - (b.current_installment || 0))
                       .map((installment) => {
@@ -249,30 +241,30 @@ export function CreditCardOverview({ transactions }: CreditCardOverviewProps) {
                         return (
                           <div
                             key={installment.id}
-                            className={`flex items-center justify-between p-2 rounded text-xs ${
+                            className={`flex items-center justify-between gap-3 rounded-md px-3 py-2 text-label ${
                               installment.paid
-                                ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200'
+                                ? 'bg-brand-soft text-success'
                                 : isOverdue
-                                ? 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-200'
-                                : 'bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200'
+                                ? 'bg-error-container text-error-on-container'
+                                : 'bg-muted text-foreground'
                             }`}
                           >
-                            <span className='flex items-center gap-1'>
+                            <span className='flex items-center gap-1.5'>
                               {installment.paid ? (
-                                <CheckCircle2 className='h-3 w-3' />
+                                <CheckCircle2 className='h-3.5 w-3.5' aria-hidden='true' />
                               ) : isOverdue ? (
-                                <AlertCircle className='h-3 w-3' />
+                                <AlertCircle className='h-3.5 w-3.5' aria-hidden='true' />
                               ) : (
-                                <Clock className='h-3 w-3' />
+                                <Clock className='h-3.5 w-3.5' aria-hidden='true' />
                               )}
                               Cuota {installment.current_installment}
                             </span>
                             <div className='flex items-center gap-2'>
-                              <span className='font-semibold'>
+                              <span className='font-semibold tabular-nums'>
                                 {formatCurrency(installment.amount)}
                               </span>
                               {installment.due_date && (
-                                <span className='text-xs opacity-75'>
+                                <span className='opacity-75 tabular-nums'>
                                   {format(new Date(installment.due_date), 'dd/MM/yy')}
                                 </span>
                               )}
