@@ -120,6 +120,44 @@ export interface Database {
           updated_at?: string
         }
       }
+      user_ai_credentials: {
+        Row: {
+          user_id: string
+          provider: string
+          model: string
+          base_url: string | null
+          key_ciphertext: string
+          key_last4: string
+          status: string
+          validated_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          provider: string
+          model: string
+          base_url?: string | null
+          key_ciphertext: string
+          key_last4: string
+          status: string
+          validated_at: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          provider?: string
+          model?: string
+          base_url?: string | null
+          key_ciphertext?: string
+          key_last4?: string
+          status?: string
+          validated_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+      }
       services: {
         Row: {
           id: string
