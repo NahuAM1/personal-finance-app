@@ -15,12 +15,8 @@ import { IncomeForm } from '@/components/income-form';
 import { CreditCardForm } from '@/components/credit-card-form';
 import { CreditPaymentFormNew } from '@/components/credit-payment-form-new';
 import { CreditCardOverviewNew } from '@/components/credit-card-overview-new';
-import { InvestmentForm } from '@/components/investment-form';
-import { InvestmentLiquidateForm } from '@/components/investment-liquidate-form';
-import { InvestmentsOverview } from '@/components/investments-overview';
-import { Market } from '@/components/market';
-import { ExpensePlans } from '@/components/expense-plans';
 import { Loans } from '@/components/loans';
+import { InversionesScreen } from '@/components/investments/inversiones-screen';
 import { History } from '@/components/history';
 import { Services } from '@/components/services';
 import { Trips } from '@/components/trips/trips';
@@ -954,68 +950,18 @@ function FinanceAppContent() {
           </TabsContent>
 
           <TabsContent value='growth'>
-            <Tabs defaultValue='nueva' className='space-y-4'>
-              <TabsList className={SCROLLABLE_TABS}>
-                <TabsTrigger value='nueva'>Nueva Inversión</TabsTrigger>
-                <TabsTrigger value='liquidar'>Liquidar</TabsTrigger>
-                <TabsTrigger value='ver'>Ver Inversiones</TabsTrigger>
-                <TabsTrigger value='mercado'>Mercado</TabsTrigger>
-                <TabsTrigger value='metas'>Metas de Ahorro</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value='nueva'>
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Registrar Nueva Inversión</CardTitle>
-                    <CardDescription>
-                      El dinero quedará congelado hasta que liquides la inversión
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <InvestmentForm onSubmit={addInvestment} />
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value='liquidar'>
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Liquidar Inversión</CardTitle>
-                    <CardDescription>
-                      Registra la liquidación y crea el ingreso automáticamente
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <InvestmentLiquidateForm
-                      investments={investments}
-                      onLiquidate={liquidateInvestment}
-                      onCurrencySale={sellCurrency}
-                    />
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value='ver'>
-                <InvestmentsOverview
-                  investments={investments}
-                  onDelete={deleteInvestment}
-                  onUpdate={updateInvestment}
-                />
-              </TabsContent>
-
-              <TabsContent value='mercado'>
-                <Market />
-              </TabsContent>
-
-              <TabsContent value='metas'>
-                <ExpensePlans
-                  expensePlans={expensePlans}
-                  onAddPlan={addExpensePlan}
-                  onUpdatePlan={updateExpensePlan}
-                  onDeletePlan={deleteExpensePlan}
-                />
-              </TabsContent>
-            </Tabs>
+            <InversionesScreen
+              investments={investments}
+              expensePlans={expensePlans}
+              onAddInvestment={addInvestment}
+              onLiquidateInvestment={liquidateInvestment}
+              onSellCurrency={sellCurrency}
+              onUpdateInvestment={updateInvestment}
+              onDeleteInvestment={deleteInvestment}
+              onAddPlan={addExpensePlan}
+              onUpdatePlan={updateExpensePlan}
+              onDeletePlan={deleteExpensePlan}
+            />
           </TabsContent>
 
           <TabsContent value='servicios'>
