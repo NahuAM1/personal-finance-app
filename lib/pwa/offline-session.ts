@@ -97,6 +97,19 @@ export function resolveSessionCheck({
   return { kind: 'signed-out' };
 }
 
+/**
+ * Data loaded in offline mode came from the device copy. Leaving that mode with a live session
+ * bumps this version, so screens that load by id (a trip, the settings) read again from the server.
+ */
+export function nextDataVersion(version: number, wasOffline: boolean, outcome: SessionCheckOutcome): number {
+  return wasOffline && outcome.kind === 'signed-in' ? version + 1 : version;
+}
+
+/** A different account signed in on this device: the previous one's offline copy must go. */
+export function belongsToAnotherUser(savedUser: User | null, user: User): boolean {
+  return savedUser !== null && savedUser.id !== user.id;
+}
+
 const DATA_ACCESS: ReadonlySet<PropertyKey> = new Set(['from', 'rpc', 'schema']);
 
 /**

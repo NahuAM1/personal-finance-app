@@ -56,7 +56,7 @@ export function UpcomingPaymentsRail({
           <EmptyState icon={CreditCard}>No hay pagos pendientes</EmptyState>
         </Card>
       ) : (
-        <ul className='scrollbar-none flex min-w-0 snap-x gap-3 overflow-x-auto pb-1'>
+        <ul className='scrollbar-none relative flex min-w-0 snap-x gap-3 overflow-x-auto pb-1'>
           {payments.map((payment: UpcomingPayment) => {
             const Icon: LucideIcon = KIND_ICONS[payment.kind];
             const due: DueDescription = describeDue(payment.dueDate, today);
