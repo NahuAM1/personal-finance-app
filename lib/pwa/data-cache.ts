@@ -28,13 +28,34 @@ export function isSupabaseAuthRequest(url: URL, appOrigin: string): boolean {
   return url.origin !== appOrigin && url.pathname.startsWith('/auth/v1/');
 }
 
+export const OFFLINE_READ_MESSAGE = 'Sin conexión: este dato no está guardado en el dispositivo.';
+
+type CacheOpener = { open: (cacheName: string) => Promise<Pick<Cache, 'match'>> };
+
 /**
- * A session can end without a SIGNED_OUT event in this tab: a sign out on another device revokes the
- * refresh token and the middleware drops the cookies. Starting signed out then means the copy is stale.
- * A failed check (offline with an expired token) is not a sign out, so the copy stays.
+ * `fetch` for the offline session mode: answers Supabase reads with the last saved response and
+ * never touches the network, where the anonymous key would get empty rows that overwrite the copy.
+ * Writes always fail, so nothing is saved by mistake while offline.
  */
-export function shouldClearCachesOnStart({ hasSession, failed }: { hasSession: boolean; failed: boolean }): boolean {
-  return !hasSession && !failed;
+export async function readFromOfflineCache(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  storage: CacheOpener | undefined = typeof caches === 'undefined' ? undefined : caches
+): Promise<Response> {
+  const request = input instanceof Request ? input : null;
+  const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
+  const url = request ? request.url : String(input);
+
+  if (method === 'GET' && storage) {
+    const cache = await storage.open(SUPABASE_DATA_CACHE);
+    const cached = await cache.match(url);
+    if (cached) return cached;
+  }
+
+  return new Response(JSON.stringify({ message: OFFLINE_READ_MESSAGE, code: 'OFFLINE' }), {
+    status: 503,
+    headers: { 'Content-Type': 'application/json' },
+  });
 }
 
 type CacheDeleter = Pick<CacheStorage, 'delete'>;

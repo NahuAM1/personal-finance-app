@@ -5,7 +5,7 @@ import {
   clearPersonalDataCaches,
   isSupabaseAuthRequest,
   isSupabaseRestRead,
-  shouldClearCachesOnStart,
+  readFromOfflineCache,
 } from './data-cache';
 
 const APP = 'https://wallet.example.com';
@@ -56,16 +56,37 @@ describe('clearPersonalDataCaches', () => {
   });
 });
 
-describe('shouldClearCachesOnStart', () => {
-  it('clears when the app starts signed out, such as after a sign out on another device', () => {
-    expect(shouldClearCachesOnStart({ hasSession: false, failed: false })).toBe(true);
+describe('readFromOfflineCache', () => {
+  const URL_LOANS = `${SUPABASE}/rest/v1/loans?select=*&user_id=eq.u1`;
+
+  function fakeCaches(entries: Record<string, string>) {
+    return {
+      open: vi.fn(async (name: string) => ({
+        match: async (url: string) =>
+          name === SUPABASE_DATA_CACHE && url in entries ? new Response(entries[url], { status: 200 }) : undefined,
+      })),
+    };
+  }
+
+  it('answers a read with the last saved response', async () => {
+    const res = await readFromOfflineCache(URL_LOANS, { method: 'GET' }, fakeCaches({ [URL_LOANS]: '[{"id":1}]' }));
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual([{ id: 1 }]);
   });
 
-  it('keeps the offline copy while signed in', () => {
-    expect(shouldClearCachesOnStart({ hasSession: true, failed: false })).toBe(false);
+  it('accepts a Request as input', async () => {
+    const res = await readFromOfflineCache(new Request(URL_LOANS), undefined, fakeCaches({ [URL_LOANS]: '[]' }));
+    expect(res.status).toBe(200);
   });
 
-  it('keeps the offline copy when the session could not be checked, as happens offline', () => {
-    expect(shouldClearCachesOnStart({ hasSession: false, failed: true })).toBe(false);
+  it('fails with 503 and a Spanish message when the data was never loaded', async () => {
+    const res = await readFromOfflineCache(URL_LOANS, undefined, fakeCaches({}));
+    expect(res.status).toBe(503);
+    await expect(res.json()).resolves.toMatchObject({ message: 'Sin conexión: este dato no está guardado en el dispositivo.' });
+  });
+
+  it('never sends writes anywhere, so nothing is saved by mistake while offline', async () => {
+    const res = await readFromOfflineCache(URL_LOANS, { method: 'POST', body: '{}' }, fakeCaches({ [URL_LOANS]: '[]' }));
+    expect(res.status).toBe(503);
   });
 });
