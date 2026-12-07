@@ -44,7 +44,9 @@ export function CardTile({ tile, monthName }: CardTileProps) {
         />
       </div>
       <span className='text-xs text-muted-foreground'>Total {monthName}</span>
-      <p className='break-words text-title tabular-nums text-foreground'>{formatCurrency(tile.monthTotal)}</p>
+      <p className='text-title tabular-nums text-foreground'>
+        {formatCurrency(tile.monthTotal).replace(/[\u00a0\u202f]/, ' ')}
+      </p>
       {tile.dueState && dueDay && (
         <span className={cn('text-xs', DUE_TONE[tile.dueState])}>
           {tile.dueState === 'overdue' ? `Venció ${dueDay}` : `Vence ${dueDay}`}

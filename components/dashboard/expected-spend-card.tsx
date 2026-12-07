@@ -56,7 +56,11 @@ export function ExpectedSpendCard({ monthName, spend, formatAmount }: ExpectedSp
         )}
       </div>
 
-      <div className='flex flex-wrap items-center gap-2 pt-1' role='group' aria-label='Filtrar gasto esperado'>
+      <div
+        className='flex items-center gap-1.5 overflow-x-auto pt-1 scrollbar-none [&>button]:shrink-0 [&>button]:px-3'
+        role='group'
+        aria-label='Filtrar gasto esperado'
+      >
         {FILTERS.map((option) => (
           <Chip key={option.value} selected={filter === option.value} onClick={() => setFilter(option.value)}>
             {option.label}

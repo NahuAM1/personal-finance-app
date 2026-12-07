@@ -101,7 +101,11 @@ export function TarjetasPanel({
     </>
   );
 
-  const headerAction = <HeaderActionButton label='Nueva compra en cuotas' onClick={() => setNewPurchaseOpen(true)} />;
+  const headerAction = <HeaderActionButton
+      label='Nueva compra en cuotas'
+      shortLabel='Nueva compra'
+      onClick={() => setNewPurchaseOpen(true)}
+    />;
 
   if (purchasesOpen) {
     return (
