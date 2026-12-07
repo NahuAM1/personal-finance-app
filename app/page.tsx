@@ -1,39 +1,18 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Dashboard, type QuickAction } from '@/components/dashboard';
 import { NewMovementSheet } from '@/components/new-movement/new-movement-sheet';
 import type { MovementKind } from '@/lib/new-movement/draft';
 import type { MovementChanges, MovementEditLock } from '@/lib/movement-edit';
-import { CreditCardForm } from '@/components/credit-card-form';
-import { CreditPaymentFormNew } from '@/components/credit-payment-form-new';
-import { CreditCardOverviewNew } from '@/components/credit-card-overview-new';
-import { Loans } from '@/components/loans';
+import { CuotasScreen } from '@/components/cuotas/cuotas-screen';
 import { InversionesScreen } from '@/components/investments/inversiones-screen';
 import { History } from '@/components/history';
 import { Services } from '@/components/services';
 import { Trips } from '@/components/trips/trips';
 import { NAVIGATE_TAB_EVENT, DATA_CHANGED_EVENT } from '@/lib/app-events';
 import { ReconversionProgress } from '@/components/currency/reconversion-progress';
-import {
-  BarChart3,
-  PlusCircle,
-  CreditCard,
-  PiggyBank,
-  ClipboardList,
-  TrendingUp,
-  Wallet,
-  Receipt,
-  Plane,
-} from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { AuthGuard } from '@/components/auth-guard';
 import * as api from '@/lib/database-api';
@@ -48,7 +27,6 @@ import { MoreScreen } from '@/components/app-shell/more-screen';
 import { isAppTab, resolveStoredTab, type AppTab } from '@/components/app-shell/nav-items';
 import { useFormContext } from '@/contexts/form-context';
 import { Loader } from '@/components/loader';
-import { AccessControl } from '@/components/access-control';
 import { AgentFloatingButton } from '@/components/agent/agent-floating-button';
 import { useAgentContext } from '@/contexts/agent-context';
 import { ChartPreferencesProvider } from '@/contexts/chart-preferences-context';
@@ -56,14 +34,6 @@ import { roundAmount, type MoneyFields } from '@/lib/currency/money';
 import { resolveRate } from '@/lib/currency/resolve-money';
 import { isSupportedCurrency } from '@/lib/currency/currencies';
 import { useCurrency } from '@/hooks/use-currency';
-
-/** Full-width segmented control that scrolls sideways when its options do not fit (360px phones). */
-const SCROLLABLE_TABS =
-  'flex w-full justify-start overflow-x-auto scrollbar-none [&>button]:w-auto [&>button]:flex-1 [&>button]:shrink-0';
-
-type InstallmentWithPurchase = CreditInstallment & {
-  credit_purchase: CreditPurchase;
-};
 
 function FinanceAppContent() {
   const { user, hasRole } = useAuth();
@@ -904,101 +874,23 @@ function FinanceAppContent() {
           </TabsContent>
 
           <TabsContent value='installments'>
-            <Tabs defaultValue='tarjetas' className='space-y-4'>
-              <div className='flex items-center justify-center'>
-                <TabsList className={SCROLLABLE_TABS}>
-                  <TabsTrigger value='tarjetas'>Tarjetas</TabsTrigger>
-                  <TabsTrigger value='prestamos'>Préstamos</TabsTrigger>
-                  <TabsTrigger value='planes'>Planes de Pago</TabsTrigger>
-                </TabsList>
-              </div>
-
-              <TabsContent value='tarjetas'>
-                <Tabs defaultValue='nueva' className='space-y-4'>
-                  <div className='flex items-center justify-center'>
-                    <TabsList className={SCROLLABLE_TABS}>
-                      <TabsTrigger value='nueva'>Nueva Compra</TabsTrigger>
-                      <TabsTrigger value='pagar'>Pagar Cuota</TabsTrigger>
-                      <TabsTrigger value='ver'>Ver Compras</TabsTrigger>
-                    </TabsList>
-                  </div>
-
-                  <TabsContent value='nueva'>
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>Nueva Compra con Tarjeta</CardTitle>
-                        <CardDescription>
-                          Registra una nueva compra en cuotas
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        <CreditCardForm onSubmit={addCreditPurchase} />
-                      </CardContent>
-                    </Card>
-                  </TabsContent>
-
-                  <TabsContent value='pagar'>
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>Pagar Cuota Manualmente</CardTitle>
-                        <CardDescription>
-                          Selecciona y registra el pago de cuotas pendientes
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        <CreditPaymentFormNew
-                          installments={creditInstallments
-                            .filter((inst) => !inst.paid)
-                            .map((inst): InstallmentWithPurchase | null => {
-                              const purchase = creditPurchases.find((p) => p.id === inst.credit_purchase_id);
-                              return purchase ? { ...inst, credit_purchase: purchase } : null;
-                            })
-                            .filter((x): x is InstallmentWithPurchase => x !== null)}
-                          onPayInstallment={payCreditInstallment}
-                          onPayInstallments={payCreditInstallments}
-                        />
-                      </CardContent>
-                    </Card>
-                  </TabsContent>
-
-                  <TabsContent value='ver'>
-                    <CreditCardOverviewNew
-                      purchases={creditPurchases}
-                      installments={creditInstallments}
-                      onDelete={deleteCreditPurchase}
-                      onUpdate={updateCreditPurchase}
-                      onPushForward={pushCreditPurchaseForward}
-                    />
-                  </TabsContent>
-                </Tabs>
-              </TabsContent>
-
-              <TabsContent value='prestamos'>
-                <Loans
-                  loans={loans}
-                  loanPayments={loanPayments}
-                  onAddLoan={addLoan}
-                  onPayLoanPayment={payLoanPayment}
-                  onDeleteLoan={deleteLoan}
-                  onUpdateLoan={updateLoan}
-                  onUpdateLoanPayment={updateLoanPayment}
-                  mode='loans'
-                />
-              </TabsContent>
-
-              <TabsContent value='planes'>
-                <Loans
-                  loans={loans}
-                  loanPayments={loanPayments}
-                  onAddLoan={addLoan}
-                  onPayLoanPayment={payLoanPayment}
-                  onDeleteLoan={deleteLoan}
-                  onUpdateLoan={updateLoan}
-                  onUpdateLoanPayment={updateLoanPayment}
-                  mode='payment_plans'
-                />
-              </TabsContent>
-            </Tabs>
+            <CuotasScreen
+              creditPurchases={creditPurchases}
+              creditInstallments={creditInstallments}
+              loans={loans}
+              loanPayments={loanPayments}
+              onAddCreditPurchase={addCreditPurchase}
+              onPayCreditInstallment={payCreditInstallment}
+              onPayCreditInstallments={payCreditInstallments}
+              onDeleteCreditPurchase={deleteCreditPurchase}
+              onUpdateCreditPurchase={updateCreditPurchase}
+              onPushCreditPurchaseForward={pushCreditPurchaseForward}
+              onAddLoan={addLoan}
+              onPayLoanPayment={payLoanPayment}
+              onDeleteLoan={deleteLoan}
+              onUpdateLoan={updateLoan}
+              onUpdateLoanPayment={updateLoanPayment}
+            />
           </TabsContent>
 
           <TabsContent value='growth'>
