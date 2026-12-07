@@ -1,9 +1,7 @@
-import { execFileSync, spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 import { z } from "zod";
 import type { AppAi } from "@/lib/ai/app-ai";
 import { createAppAiUses, reservationMicros } from "@/lib/ai/app-ai-use";
@@ -12,6 +10,8 @@ import type { JsonValue } from "@/lib/ai/chat-message";
 import type { ChatStep, ChatStepFailure, LlmUsage } from "@/lib/ai/llm-port";
 import { err, ok } from "@/lib/result";
 import type { Result } from "@/lib/result";
+import { connectLocalDb, localDbUrlAs } from "@/lib/testing/local-db";
+import type { LocalDb, LocalSession } from "@/lib/testing/local-db";
 import {
   createAdminClient,
   createAnonClient,
@@ -19,7 +19,6 @@ import {
   deleteTestUser,
 } from "@/lib/testing/supabase-local";
 import type { TestUser } from "@/lib/testing/supabase-local";
-import { readLocalStack } from "@/scripts/local-supabase";
 import type { LocalStack } from "@/scripts/local-supabase";
 import type { Database } from "@/types/database";
 
@@ -59,47 +58,23 @@ let bob: TestUser;
 /** People of one test, who never sign in: the sign-ins of the local stack are limited. */
 const people = new Set<string>();
 
-const PSQL = [
-  "exec",
-  "-i",
-  "supabase_db_personal-finance-app",
-  "psql",
-  "-U",
-  "postgres",
-  "-qAt",
-  "-v",
-  "ON_ERROR_STOP=1",
-];
-
-/** What no API role can ask, straight to the local database. */
-function sql(statements: string): string {
-  return execFileSync("docker", PSQL, {
-    input: statements,
-    encoding: "utf8",
-    stdio: ["pipe", "pipe", "pipe"],
-  }).trim();
-}
-
-function rowsOf(statement: string): string[] {
-  return sql(statement).split(/\r?\n/).filter((line) => line !== "");
-}
-
+/** The local database, as `postgres`: one connection for the whole file. */
+let db: LocalDb;
 /**
  * As who may change what the planner believes. This stack asks it for the password of
  * every local Supabase stack, which is not a secret.
  */
-const AS_OWNER = [
-  "exec",
-  "-i",
-  "-e",
-  "PGPASSWORD=postgres",
-  ...PSQL.slice(2, 4),
-  "-U",
-  "supabase_admin",
-  "-d",
-  "postgres",
-  ...PSQL.slice(6),
-];
+let owner: LocalDb;
+
+/** What no API role can ask, straight to the local database. */
+function sql(statements: string): Promise<string> {
+  return db.run(statements);
+}
+
+async function rowsOf(statement: string): Promise<string[]> {
+  return (await sql(statement)).split(/\r?\n/).filter((line) => line !== "");
+}
+
 /** After it, the next claim of a session is one of those that clean up. */
 const CLEANS_NEXT = `do $$ begin
   for n in 0..100000 loop
@@ -114,7 +89,7 @@ end $$;`;
 /** And after this one it is not: it is left to chance otherwise, once in a hundred. */
 const KEEPS_NEXT = "do $$ begin perform pg_catalog.setseed(0.5); end $$;";
 
-const transactions = new Set<ChildProcess>();
+const transactions = new Set<LocalSession>();
 
 interface OpenTransaction {
   /** The first that it answers. */
@@ -125,50 +100,68 @@ interface OpenTransaction {
   finish: (statements: string) => Promise<void>;
 }
 
-/** A transaction that stays open, as one of somebody else. */
+/** What a session answers, or the error that it answers instead. */
+function said(answer: Promise<string>): Promise<string> {
+  return answer.catch((error: Error) => `error: ${error.message}`);
+}
+
+/** A transaction that stays open, as one of somebody else, on a connection of its own. */
 function open(statements: string): OpenTransaction {
-  const psql = spawn("docker", PSQL);
-  transactions.add(psql);
-  const ended = new Promise<void>((resolve) => {
-    psql.on("exit", () => resolve());
+  const session = db.reserve().then((reserved) => {
+    transactions.add(reserved);
+    return reserved;
   });
-  const next = (): Promise<string> =>
-    new Promise<string>((resolve) => {
-      psql.stdout.once("data", (chunk: Buffer) => resolve(chunk.toString().trim()));
-      psql.stderr.once("data", (chunk: Buffer) => resolve(chunk.toString().trim()));
-    });
-  const answer = next();
-  psql.stdin.write(`begin; ${statements}\n`);
   return {
-    answer,
-    ask: (more): Promise<string> => {
-      const answered = next();
-      psql.stdin.write(`${more}\n`);
-      return answered;
-    },
+    answer: said(session.then((reserved) => reserved.run(`begin; ${statements}`))),
+    ask: (more): Promise<string> => said(session.then((reserved) => reserved.run(more))),
     finish: async (last): Promise<void> => {
-      psql.stdin.end(`${last}\n`);
-      await ended;
+      const reserved = await session;
+      await reserved.run(last);
+      reserved.release();
+      transactions.delete(reserved);
     },
   };
 }
 
-/** What a promise answers, if it is not waiting for somebody else. */
+/** How often, and for how long, the database is asked who waits for a lock. */
+const LOOK_EVERY_MS = 20;
+const LOOK_FOR_MS = 10_000;
+/** The statements already found waiting in this test, which are not news. */
+const foundWaiting = new Set<string>();
+
+/**
+ * What a promise answers, if it is not waiting for somebody else: "still waiting" as soon as
+ * a statement that was not waiting before waits for a lock.
+ */
 async function atOnce(answer: Promise<string>): Promise<string> {
-  return Promise.race([answer, wait(1_000, "still waiting")]);
+  const until = Date.now() + LOOK_FOR_MS;
+  while (Date.now() < until) {
+    const answered = await Promise.race([answer, wait(LOOK_EVERY_MS, null)]);
+    if (answered !== null) return answered;
+    const waiting = (await db.lockWaits()).filter((one) => !foundWaiting.has(one));
+    if (waiting.length > 0) {
+      for (const one of waiting) foundWaiting.add(one);
+      return "still waiting";
+    }
+  }
+  return `neither answered nor waited for a lock in ${LOOK_FOR_MS} ms`;
 }
 
-function changeAccount(userId: string, change: string): void {
-  sql(`update auth.users set ${change} where id = '${userId}';`);
+async function changeAccount(userId: string, change: string): Promise<void> {
+  await sql(`update auth.users set ${change} where id = '${userId}';`);
 }
 
 beforeAll(async () => {
-  stack = readLocalStack();
+  stack = inject("localStack");
+  db = connectLocalDb(stack.dbUrl);
+  owner = connectLocalDb(localDbUrlAs(stack.dbUrl, "supabase_admin"));
   server = createAdminClient(stack);
   visitor = createAnonClient(stack);
   alice = await createTestUser(stack);
   bob = await createTestUser(stack);
-  for (const user of [alice, bob]) changeAccount(user.id, `raw_app_meta_data = raw_app_meta_data || '{"role": "premium"}'`);
+  for (const user of [alice, bob]) {
+    await changeAccount(user.id, `raw_app_meta_data = raw_app_meta_data || '{"role": "premium"}'`);
+  }
 });
 
 afterAll(async () => {
@@ -182,30 +175,37 @@ afterAll(async () => {
 // run of these.
 let leftByOthers: [string, string][] = [];
 
-beforeAll(() => {
-  leftByOthers = IMPERSONAL.map((table) => [
-    table,
-    sql(`select coalesce(json_agg(kept), '[]') from ${table} as kept;`),
-  ]);
+beforeAll(async () => {
+  leftByOthers = await Promise.all(
+    IMPERSONAL.map(async (table): Promise<[string, string]> => [
+      table,
+      await sql(`select coalesce(json_agg(kept), '[]') from ${table} as kept;`),
+    ]),
+  );
 });
 
-afterAll(() => {
-  emptyMonths();
+afterAll(async () => {
+  await emptyMonths();
   for (const [table, kept] of leftByOthers) {
-    sql(`insert into ${table} select * from json_populate_recordset(null::${table}, '${kept}');`);
+    await sql(`insert into ${table} select * from json_populate_recordset(null::${table}, '${kept}');`);
   }
+  await Promise.all([db.end(), owner.end()]);
 });
 
-function emptyMonths(): void {
-  sql("delete from private.app_ai_reservations; delete from private.app_ai_months;");
+async function emptyMonths(): Promise<void> {
+  await sql("delete from private.app_ai_reservations; delete from private.app_ai_months;");
 }
 
 beforeEach(emptyMonths);
 
 // Whatever a test that failed left open holds locks of the whole stack.
 afterEach(async () => {
-  for (const psql of transactions) psql.kill();
+  for (const session of transactions) {
+    await db.terminate(session.pid);
+    session.release();
+  }
   transactions.clear();
+  foundWaiting.clear();
   for (const id of people) await server.auth.admin.deleteUser(id);
   people.clear();
 });
@@ -285,9 +285,11 @@ function tally(answers: readonly string[]): Map<string, number> {
 }
 
 /** The month of the app: what is reserved, and what was spent. */
-function month(): { reserved: number; spent: number } {
-  const [reserved = 0, spent = 0] = sql(
-    "select coalesce(sum(reserved_micros), 0) || ' ' || coalesce(sum(spent_micros), 0) from private.app_ai_months;",
+async function month(): Promise<{ reserved: number; spent: number }> {
+  const [reserved = 0, spent = 0] = (
+    await sql(
+      "select coalesce(sum(reserved_micros), 0) || ' ' || coalesce(sum(spent_micros), 0) from private.app_ai_months;",
+    )
   )
     .split(" ")
     .map(Number);
@@ -295,22 +297,22 @@ function month(): { reserved: number; spent: number } {
 }
 
 /** The messages of a person that counted, per date. */
-function daysOf(person: string): string[] {
+function daysOf(person: string): Promise<string[]> {
   return rowsOf(
     `select local_date || ' ' || messages from private.app_ai_days where user_id = '${person}' order by 1;`,
   );
 }
 
 /** All the dates of a person together. */
-function countOf(person: string): number {
+async function countOf(person: string): Promise<number> {
   return Number(
-    sql(`select coalesce(sum(messages), 0) from private.app_ai_days where user_id = '${person}';`),
+    await sql(`select coalesce(sum(messages), 0) from private.app_ai_days where user_id = '${person}';`),
   );
 }
 
 /** Time goes by for a person: what was today is yesterday. */
-function nextDay(person: string): void {
-  sql(`update private.app_ai_days set local_date = local_date - 1 where user_id = '${person}';`);
+async function nextDay(person: string): Promise<void> {
+  await sql(`update private.app_ai_days set local_date = local_date - 1 where user_id = '${person}';`);
 }
 
 /** What day it is in a zone, without asking the database. */
@@ -358,7 +360,11 @@ function claimBody(person: string, change: { [name: string]: JsonValue } = {}): 
 }
 
 /** What a role is answered by the database, or why not. */
-function as(role: "anon" | "authenticated" | "service_role", userId: string, statement: string): string {
+function as(
+  role: "anon" | "authenticated" | "service_role",
+  userId: string,
+  statement: string,
+): Promise<string> {
   const claims = JSON.stringify({ sub: userId, role });
   return sql(`begin;
     do $$ begin perform set_config('request.jwt.claims', '${claims}', true); end $$;
@@ -369,7 +375,7 @@ function as(role: "anon" | "authenticated" | "service_role", userId: string, sta
 
 describe("the role of an account", () => {
   // The same field that the app reads, as `user.app_metadata.role`.
-  function roleOf(person: string): string {
+  function roleOf(person: string): Promise<string> {
     return as("service_role", person, `select private.account_role('${person}');`);
   }
 
@@ -387,30 +393,30 @@ describe("the role of an account", () => {
     ["of nothing at all", "null", "free"],
   ])("%s", async (_, metadata, expected) => {
     const person = await newPerson(null);
-    changeAccount(person, `raw_app_meta_data = ${metadata}`);
+    await changeAccount(person, `raw_app_meta_data = ${metadata}`);
 
-    expect(roleOf(person)).toBe(expected);
+    expect(await roleOf(person)).toBe(expected);
     expect(await answerTo(person)).toBe(expected === "free" ? "not_allowed" : "granted");
   });
 
   it("is never what a person wrote about themselves", async () => {
     const person = await newPerson(null);
-    changeAccount(person, `raw_user_meta_data = '{"role": "admin"}'`);
+    await changeAccount(person, `raw_user_meta_data = '{"role": "admin"}'`);
 
-    expect(roleOf(person)).toBe("free");
+    expect(await roleOf(person)).toBe("free");
     expect(await answerTo(person)).toBe("not_allowed");
   });
 
-  it("is free for an account that does not exist", () => {
-    expect(roleOf(randomUUID())).toBe("free");
+  it("is free for an account that does not exist", async () => {
+    expect(await roleOf(randomUUID())).toBe("free");
   });
 
   it("is the one of now", async () => {
     const person = await newPerson("free");
     expect(await answerTo(person)).toBe("not_allowed");
-    changeAccount(person, `raw_app_meta_data = raw_app_meta_data || '{"role": "premium"}'`);
+    await changeAccount(person, `raw_app_meta_data = raw_app_meta_data || '{"role": "premium"}'`);
     expect(await answerTo(person)).toBe("granted");
-    changeAccount(person, `raw_app_meta_data = raw_app_meta_data - 'role'`);
+    await changeAccount(person, `raw_app_meta_data = raw_app_meta_data - 'role'`);
     expect(await answerTo(person)).toBe("not_allowed");
   });
 });
@@ -493,10 +499,10 @@ describe("ai_usage", () => {
     expect(await payersOf(alice.id)).toEqual(before);
   });
 
-  it("has RLS, and the grants of its owner and of the server only", () => {
-    expect(sql("select relrowsecurity from pg_catalog.pg_class where oid = 'public.ai_usage'::regclass;")).toBe("t");
+  it("has RLS, and the grants of its owner and of the server only", async () => {
+    expect(await sql("select relrowsecurity from pg_catalog.pg_class where oid = 'public.ai_usage'::regclass;")).toBe("t");
     expect(
-      rowsOf(
+      await rowsOf(
         `select grantee || ' ' || privilege_type from information_schema.role_table_grants
          where table_schema = 'public' and table_name = 'ai_usage' and grantee <> 'postgres'
          order by 1;`,
@@ -513,36 +519,36 @@ describe("claim_app_ai: who may", () => {
         token: expect.stringMatching(/^[0-9a-f-]{36}$/),
       });
     }
-    const before = month();
+    const before = await month();
     for (const role of ["free", null]) {
       const person = await newPerson(role);
       expect(await claim(person)).toEqual({ answer: "not_allowed", token: null });
-      expect(countOf(person)).toBe(0);
+      expect(await countOf(person)).toBe(0);
     }
-    expect(month()).toEqual(before);
+    expect(await month()).toEqual(before);
   });
 
   it.each(["premium", "admin"])("not a disabled account, until it is enabled again (%s)", async (role) => {
     const person = await newPerson(role);
-    changeAccount(person, "banned_until = now() + interval '1 day'");
+    await changeAccount(person, "banned_until = now() + interval '1 day'");
     expect(await claim(person)).toEqual({ answer: "not_allowed", token: null });
-    expect([countOf(person), month()]).toEqual([0, { reserved: 0, spent: 0 }]);
+    expect([await countOf(person), await month()]).toEqual([0, { reserved: 0, spent: 0 }]);
 
-    changeAccount(person, "banned_until = now() - interval '1 second'");
+    await changeAccount(person, "banned_until = now() - interval '1 second'");
     expect(await answerTo(person)).toBe("granted");
   });
 
   it("not an account that is gone", async () => {
     const marked = await newPerson("admin");
-    changeAccount(marked, "deleted_at = now()");
+    await changeAccount(marked, "deleted_at = now()");
     const deleted = await newPerson("admin");
     await remove(deleted);
 
     for (const person of [marked, deleted, randomUUID()]) {
       expect(await claim(person)).toEqual({ answer: "not_allowed", token: null });
     }
-    expect(month()).toEqual({ reserved: 0, spent: 0 });
-    changeAccount(marked, "deleted_at = null");
+    expect(await month()).toEqual({ reserved: 0, spent: 0 });
+    await changeAccount(marked, "deleted_at = null");
   });
 
   it("not an account that is being deleted, which holds up nobody else", async () => {
@@ -550,7 +556,7 @@ describe("claim_app_ai: who may", () => {
     const other = await newPerson();
     // They used it today: its rows exist already.
     await granted(leaving);
-    const before = month();
+    const before = await month();
     const deletion = open(`delete from auth.users where id = '${leaving}' returning 'deleted';`);
     expect(await deletion.answer).toBe("deleted");
 
@@ -561,7 +567,7 @@ describe("claim_app_ai: who may", () => {
     people.delete(leaving);
 
     expect(await asked).toBe("not_allowed");
-    expect(month()).toEqual({ ...before, reserved: before.reserved + RESERVE });
+    expect(await month()).toEqual({ ...before, reserved: before.reserved + RESERVE });
   });
 
   it("holds their account until it ends, when it was first", async () => {
@@ -575,8 +581,8 @@ describe("claim_app_ai: who may", () => {
     await claiming.finish("commit;");
 
     expect(await deletion).toBe("deleted");
-    expect(countOf(person)).toBe(0);
-    expect(month()).toEqual({ reserved: RESERVE, spent: 0 });
+    expect(await countOf(person)).toBe(0);
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 0 });
   });
 
   it.each<[string, { [name: string]: JsonValue }]>([
@@ -603,7 +609,7 @@ describe("claim_app_ai: who may", () => {
     expect(await rest("rpc/claim_app_ai", { apikey }, claimBody(person, change))).toEqual({
       code: INVALID_PARAMETER,
     });
-    expect([countOf(person), month()]).toEqual([0, { reserved: 0, spent: 0 }]);
+    expect([await countOf(person), await month()]).toEqual([0, { reserved: 0, spent: 0 }]);
   });
 });
 
@@ -621,9 +627,9 @@ describe("claim_app_ai: the day", () => {
       "daily_limit",
     ]);
     expect(answers[4]).toEqual({ answer: "daily_limit", token: null });
-    expect(daysOf(person)).toEqual([`${todayIn(APP_ZONE)} 3`]);
+    expect(await daysOf(person)).toEqual([`${todayIn(APP_ZONE)} 3`]);
     // What was refused reserved nothing.
-    expect(month()).toEqual({ reserved: 3 * RESERVE, spent: 0 });
+    expect(await month()).toEqual({ reserved: 3 * RESERVE, spent: 0 });
   });
 
   it("has none of them to spare when many come at once", async () => {
@@ -633,8 +639,8 @@ describe("claim_app_ai: the day", () => {
     );
 
     expect(tally(answers)).toEqual(new Map([["granted", 5], ["daily_limit", 15]]));
-    expect(countOf(person)).toBe(5);
-    expect(month()).toEqual({ reserved: 5 * RESERVE, spent: 0 });
+    expect(await countOf(person)).toBe(5);
+    expect(await month()).toEqual({ reserved: 5 * RESERVE, spent: 0 });
   });
 
   it.each([
@@ -651,7 +657,7 @@ describe("claim_app_ai: the day", () => {
     await first.finish(`${end};`);
 
     expect(await second).toBe(expected);
-    expect(countOf(person)).toBe(1);
+    expect(await countOf(person)).toBe(1);
   });
 
   it("has no limit for an admin, whatever the caller says, and counts all the same", async () => {
@@ -661,10 +667,10 @@ describe("claim_app_ai: the day", () => {
     expect(
       await rest("rpc/claim_app_ai", { apikey }, claimBody(person, { messages_per_day: null })),
     ).toEqual({ code: "ok" });
-    expect(countOf(person)).toBe(4);
+    expect(await countOf(person)).toBe(4);
 
     // Whoever stops being one has used what they used.
-    changeAccount(person, `raw_app_meta_data = raw_app_meta_data || '{"role": "premium"}'`);
+    await changeAccount(person, `raw_app_meta_data = raw_app_meta_data || '{"role": "premium"}'`);
     expect(await answerTo(person, { perDay: 4 })).toBe("daily_limit");
     expect(await answerTo(person, { perDay: 5 })).toBe("granted");
   });
@@ -675,7 +681,7 @@ describe("claim_app_ai: the day", () => {
     for (const person of [one, other]) {
       expect(await answerTo(person, { use, perDay: 1 })).toBe("granted");
       expect(await answerTo(person, { perDay: 1 })).toBe("daily_limit");
-      expect(countOf(person)).toBe(1);
+      expect(await countOf(person)).toBe(1);
     }
   });
 
@@ -683,16 +689,16 @@ describe("claim_app_ai: the day", () => {
     const person = await newPerson();
     expect(await answerTo(person, { perDay: 1 })).toBe("granted");
     expect(await answerTo(person, { perDay: 1 })).toBe("daily_limit");
-    nextDay(person);
+    await nextDay(person);
     expect(await answerTo(person, { perDay: 1 })).toBe("granted");
-    expect(daysOf(person)).toHaveLength(2);
+    expect(await daysOf(person)).toHaveLength(2);
   });
 
   it("is the date of Argentina, for everybody", async () => {
     const person = await newPerson();
     await granted(person);
-    expect(daysOf(person)).toEqual([`${todayIn(APP_ZONE)} 1`]);
-    expect(sql("select pg_catalog.timezone('America/Argentina/Buenos_Aires', pg_catalog.now())::date;")).toBe(
+    expect(await daysOf(person)).toEqual([`${todayIn(APP_ZONE)} 1`]);
+    expect(await sql("select pg_catalog.timezone('America/Argentina/Buenos_Aires', pg_catalog.now())::date;")).toBe(
       todayIn(APP_ZONE),
     );
   });
@@ -705,12 +711,12 @@ describe("claim_app_ai: the same message again", () => {
     const counts = [];
     for (let n = 0; n < 6; n += 1) {
       await granted(person, { use });
-      counts.push(countOf(person));
+      counts.push(await countOf(person));
     }
 
     expect(counts).toEqual([1, 1, 1, 2, 3, 4]);
     // Every one of them may cost something.
-    expect(month()).toEqual({ reserved: 6 * RESERVE, spent: 0 });
+    expect(await month()).toEqual({ reserved: 6 * RESERVE, spent: 0 });
   });
 
   it("can be tried with the day over, and not a fourth time", async () => {
@@ -723,7 +729,7 @@ describe("claim_app_ai: the same message again", () => {
 
     // What was refused was not an attempt: this is the fourth one.
     expect(await answerTo(person, { use, perDay: 2 })).toBe("granted");
-    expect(countOf(person)).toBe(2);
+    expect(await countOf(person)).toBe(2);
     expect(await answerTo(person, { use, perDay: 2 })).toBe("daily_limit");
   });
 
@@ -732,22 +738,22 @@ describe("claim_app_ai: the same message again", () => {
     const use = randomUUID();
     await granted(person, { perDay: 1 });
     for (let n = 0; n < 3; n += 1) expect(await answerTo(person, { use, perDay: 1 })).toBe("daily_limit");
-    nextDay(person);
+    await nextDay(person);
     expect(await answerTo(person, { use, perDay: 1 })).toBe("granted");
     expect(await answerTo(person, { perDay: 1 })).toBe("daily_limit");
-    expect(daysOf(person)).toEqual(expect.arrayContaining([`${todayIn(APP_ZONE)} 1`]));
+    expect(await daysOf(person)).toEqual(expect.arrayContaining([`${todayIn(APP_ZONE)} 1`]));
   });
 
   it("keeps its attempts on another date, and counts in that one", async () => {
     const person = await newPerson();
     const use = randomUUID();
     await granted(person, { use, perDay: 1 });
-    nextDay(person);
+    await nextDay(person);
     for (let n = 0; n < 2; n += 1) await granted(person, { use, perDay: 1 });
-    expect(daysOf(person)).toHaveLength(1);
+    expect(await daysOf(person)).toHaveLength(1);
     await granted(person, { use, perDay: 1 });
-    expect(daysOf(person)).toEqual(expect.arrayContaining([`${todayIn(APP_ZONE)} 1`]));
-    expect(daysOf(person)).toHaveLength(2);
+    expect(await daysOf(person)).toEqual(expect.arrayContaining([`${todayIn(APP_ZONE)} 1`]));
+    expect(await daysOf(person)).toHaveLength(2);
   });
 
   it("is counted right when it comes many times at once", async () => {
@@ -755,14 +761,14 @@ describe("claim_app_ai: the same message again", () => {
     const use = randomUUID();
     const all = await Promise.all(Array.from({ length: 8 }, () => answerTo(person, { use })));
     expect(tally(all)).toEqual(new Map([["granted", 8]]));
-    expect(countOf(person)).toBe(6);
+    expect(await countOf(person)).toBe(6);
 
     const limited = await newPerson();
     const some = await Promise.all(
       Array.from({ length: 8 }, () => answerTo(limited, { use, perDay: 1 })),
     );
     expect(tally(some)).toEqual(new Map([["granted", 3], ["daily_limit", 5]]));
-    expect(countOf(limited)).toBe(1);
+    expect(await countOf(limited)).toBe(1);
   });
 
   it("is of one person only", async () => {
@@ -770,7 +776,7 @@ describe("claim_app_ai: the same message again", () => {
     const [one, other] = [await newPerson(), await newPerson()];
     for (let n = 0; n < 4; n += 1) await granted(one, { use });
     await granted(other, { use });
-    expect([countOf(one), countOf(other)]).toEqual([2, 1]);
+    expect([await countOf(one), await countOf(other)]).toEqual([2, 1]);
   });
 });
 
@@ -785,7 +791,7 @@ describe("claim_app_ai: the month", () => {
     });
     expect(await answerTo(person, { monthLimit: 3 * RESERVE + 1, reserve: 2 })).toBe("month_limit");
     expect(await answerTo(person, { monthLimit: 3 * RESERVE + 1, reserve: 1 })).toBe("granted");
-    expect(month()).toEqual({ reserved: 3 * RESERVE + 1, spent: 0 });
+    expect(await month()).toEqual({ reserved: 3 * RESERVE + 1, spent: 0 });
   });
 
   it("is of everybody, admin included", async () => {
@@ -794,13 +800,13 @@ describe("claim_app_ai: the month", () => {
     for (const role of ["premium", "admin"]) {
       expect(await answerTo(await newPerson(role), options)).toBe("month_limit");
     }
-    expect(month()).toEqual({ reserved: RESERVE, spent: 0 });
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 0 });
   });
 
   it("does not begin with what does not fit in it", async () => {
     const person = await newPerson();
     expect(await answerTo(person, { monthLimit: RESERVE - 1 })).toBe("month_limit");
-    expect(month()).toEqual({ reserved: 0, spent: 0 });
+    expect(await month()).toEqual({ reserved: 0, spent: 0 });
     expect(await answerTo(person, { monthLimit: RESERVE })).toBe("granted");
   });
 
@@ -809,7 +815,7 @@ describe("claim_app_ai: the month", () => {
     const token = await granted(person, { monthLimit: MOST, reserve: MOST });
     expect(await answerTo(person, { monthLimit: MOST, reserve: 1 })).toBe("month_limit");
     expect(await settle(token, MOST)).toBe(true);
-    expect(month()).toEqual({ reserved: 0, spent: MOST });
+    expect(await month()).toEqual({ reserved: 0, spent: MOST });
   });
 
   it.each([
@@ -824,7 +830,7 @@ describe("claim_app_ai: the month", () => {
 
     const answers = await Promise.all(claims.map((person) => answerTo(person, options)));
     expect(tally(answers)).toEqual(new Map([["granted", 6 - before], ["month_limit", 10 + before]]));
-    expect(month()).toEqual({ reserved: 6 * RESERVE, spent: 0 });
+    expect(await month()).toEqual({ reserved: 6 * RESERVE, spent: 0 });
   });
 
   it.each([
@@ -841,7 +847,7 @@ describe("claim_app_ai: the month", () => {
     await first.finish(`${end};`);
 
     expect(await second).toBe(expected);
-    expect(month()).toEqual({ reserved: RESERVE, spent: 0 });
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 0 });
   });
 
   it("takes nothing from the day of whoever it refuses, nor an attempt", async () => {
@@ -850,22 +856,22 @@ describe("claim_app_ai: the month", () => {
     for (let n = 0; n < 4; n += 1) {
       expect(await answerTo(person, { use, monthLimit: RESERVE - 1 })).toBe("month_limit");
     }
-    expect(countOf(person)).toBe(0);
+    expect(await countOf(person)).toBe(0);
     for (let n = 0; n < 3; n += 1) await granted(person, { use });
-    expect(countOf(person)).toBe(1);
+    expect(await countOf(person)).toBe(1);
   });
 
   it("is the one of UTC, and leaves the others alone", async () => {
     const person = await newPerson();
     await granted(person, { monthLimit: RESERVE });
-    expect(rowsOf("select month from private.app_ai_months;")).toEqual([
+    expect(await rowsOf("select month from private.app_ai_months;")).toEqual([
       `${todayIn("UTC").slice(0, 7)}-01`,
     ]);
     expect(await answerTo(person, { monthLimit: RESERVE })).toBe("month_limit");
 
-    sql("update private.app_ai_months set month = month - interval '1 month';");
+    await sql("update private.app_ai_months set month = month - interval '1 month';");
     expect(await answerTo(person, { monthLimit: RESERVE })).toBe("granted");
-    expect(month()).toEqual({ reserved: 2 * RESERVE, spent: 0 });
+    expect(await month()).toEqual({ reserved: 2 * RESERVE, spent: 0 });
   });
 });
 
@@ -879,13 +885,13 @@ describe("settle_app_ai", () => {
   ])("a use that cost %s, once", async (_, cost, expected) => {
     const person = await newPerson();
     const token = await granted(person);
-    expect(month()).toEqual({ reserved: RESERVE, spent: 0 });
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 0 });
 
     expect(await settle(token, cost)).toBe(true);
-    expect(month()).toEqual(expected);
+    expect(await month()).toEqual(expected);
     for (const again of [cost, 0, 1, 9 * RESERVE, null]) {
       expect(await settle(token, again)).toBe(false);
-      expect(month()).toEqual(expected);
+      expect(await month()).toEqual(expected);
     }
   });
 
@@ -896,7 +902,7 @@ describe("settle_app_ai", () => {
     const answers = await Promise.all(Array.from({ length: 12 }, (_, n) => settle(token, 100 + n)));
 
     expect(answers.filter(Boolean)).toHaveLength(1);
-    const { reserved, spent } = month();
+    const { reserved, spent } = await month();
     expect(reserved).toBe(RESERVE);
     expect(spent).toBeGreaterThanOrEqual(100);
     expect(spent).toBeLessThan(112);
@@ -911,13 +917,13 @@ describe("settle_app_ai", () => {
     expect(new Set([first, retry, theirs]).size).toBe(3);
 
     expect(await settle(retry, 5)).toBe(true);
-    expect(month()).toEqual({ reserved: RESERVE + 300, spent: 5 });
+    expect(await month()).toEqual({ reserved: RESERVE + 300, spent: 5 });
     expect(await settle(theirs, 7)).toBe(true);
-    expect(month()).toEqual({ reserved: RESERVE, spent: 12 });
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 12 });
     expect(await settle(first, null)).toBe(true);
-    expect(month()).toEqual({ reserved: RESERVE, spent: 12 });
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 12 });
     for (const unknown of [use, one, randomUUID()]) expect(await settle(unknown, 0)).toBe(false);
-    expect(month()).toEqual({ reserved: RESERVE, spent: 12 });
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 12 });
   });
 
   it.each([
@@ -937,21 +943,21 @@ describe("settle_app_ai", () => {
   it("not what a server that died left: it stays counted", async () => {
     const person = await newPerson();
     await granted(person, { monthLimit: RESERVE });
-    sql("update private.app_ai_reservations set created_at = now() - interval '50 days';");
+    await sql("update private.app_ai_reservations set created_at = now() - interval '50 days';");
     expect(await answerTo(person, { monthLimit: RESERVE })).toBe("month_limit");
-    expect(month()).toEqual({ reserved: RESERVE, spent: 0 });
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 0 });
   });
 
   it("in the month in which it was claimed", async () => {
     const person = await newPerson();
     const token = await granted(person);
-    sql(`update private.app_ai_months set month = month - interval '1 month';
+    await sql(`update private.app_ai_months set month = month - interval '1 month';
       update private.app_ai_reservations set month = month - interval '1 month';`);
     await granted(person, { reserve: 30 });
 
     expect(await settle(token, 250)).toBe(true);
     expect(
-      rowsOf("select reserved_micros || ' ' || spent_micros from private.app_ai_months order by month;"),
+      await rowsOf("select reserved_micros || ' ' || spent_micros from private.app_ai_months order by month;"),
     ).toEqual(["0 250", "30 0"]);
   });
 
@@ -962,7 +968,7 @@ describe("settle_app_ai", () => {
     const token = await granted(await newPerson());
     const { error } = await server.rpc("settle_app_ai", { claim: token, cost_micros: cost });
     expect(error?.code).toBe(INVALID_PARAMETER);
-    expect(month()).toEqual({ reserved: RESERVE, spent: 0 });
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 0 });
     expect(await settle(token, 1)).toBe(true);
   });
 
@@ -972,7 +978,7 @@ describe("settle_app_ai", () => {
     expect(await rest("rpc/settle_app_ai", { apikey }, { claim: null, cost_micros: 0 })).toEqual({
       code: "ok",
     });
-    expect(month()).toEqual({ reserved: RESERVE, spent: 0 });
+    expect(await month()).toEqual({ reserved: RESERVE, spent: 0 });
   });
 });
 
@@ -1017,29 +1023,29 @@ describe("the server of the app", () => {
 
   it("reserves the most that a use may cost, and moves it to what it cost, in whole micros", async () => {
     const one = await use(await newPerson());
-    expect(month()).toEqual({ reserved: RESERVED, spent: 0 });
+    expect(await month()).toEqual({ reserved: RESERVED, spent: 0 });
 
     await call(one, { inputTokens: 1, outputTokens: 1, cachedInputTokens: 0 });
     await call(one, { inputTokens: 101, outputTokens: 7, cachedInputTokens: 0 });
     await one.settle();
     // 2.8 and 47.8.
-    expect(month()).toEqual({ reserved: 0, spent: 3 + 48 });
+    expect(await month()).toEqual({ reserved: 0, spent: 3 + 48 });
     await one.settle();
-    expect(month()).toEqual({ reserved: 0, spent: 3 + 48 });
+    expect(await month()).toEqual({ reserved: 0, spent: 3 + 48 });
   });
 
   it("gives it all back when nothing was sent, and all but the most of a call that was stopped", async () => {
     const person = await newPerson();
     await (await use(person)).settle();
-    expect(month()).toEqual({ reserved: 0, spent: 0 });
+    expect(await month()).toEqual({ reserved: 0, spent: 0 });
 
     const stopped = await use(person);
     await call(stopped, { inputTokens: 1, outputTokens: 1, cachedInputTokens: 0 });
     await call(stopped, null);
     await stopped.settle();
     // 2.8, and then 4 bytes with 8,000 tokens of room at 0.3, and 8,192 at 2.5.
-    expect(month()).toEqual({ reserved: 0, spent: 3 + 22_882 });
-    expect(rowsOf("select token from private.app_ai_reservations;")).toEqual([]);
+    expect(await month()).toEqual({ reserved: 0, spent: 3 + 22_882 });
+    expect(await rowsOf("select token from private.app_ai_reservations;")).toEqual([]);
   });
 
   it("cannot close the month of everybody with answers that are stopped", async () => {
@@ -1051,7 +1057,7 @@ describe("the server of the app", () => {
       await call(one, null);
       await one.settle();
     }
-    expect(month()).toEqual({ reserved: 0, spent: 6 * 22_882 });
+    expect(await month()).toEqual({ reserved: 0, spent: 6 * 22_882 });
   });
 
   it.each([
@@ -1063,7 +1069,7 @@ describe("the server of the app", () => {
     const longest = { inputTokens: 100_000, outputTokens: 8_192, cachedInputTokens: 0 };
     for (let n = 0; n < 8; n += 1) await call(one, longest);
     await one.settle();
-    expect(month()).toEqual({ reserved: 0, spent: reservationMicros(app.connection, "chat") });
+    expect(await month()).toEqual({ reserved: 0, spent: reservationMicros(app.connection, "chat") });
   });
 
   it("is told of the day, of the month and of the plan", async () => {
@@ -1098,7 +1104,7 @@ describe("the server of the app", () => {
       kind: "chat",
     });
     expect(claimed).toEqual(err({ code: "unavailable" }));
-    expect(month()).toEqual({ reserved: 0, spent: 0 });
+    expect(await month()).toEqual({ reserved: 0, spent: 0 });
     vi.mocked(console.error).mockClear();
   });
 });
@@ -1109,24 +1115,24 @@ describe("an account that is deleted", () => {
     const pending = await granted(person);
     const done = await granted(person);
     expect(await settle(done, 300)).toBe(true);
-    const before = month();
+    const before = await month();
     expect(before).toEqual({ reserved: RESERVE, spent: 300 });
 
     await remove(person);
-    expect(month()).toEqual(before);
+    expect(await month()).toEqual(before);
     for (const table of TABLES) {
-      expect([table, rowsOf(`select t from ${table} as t where t::text ilike '%${person}%';`)]).toEqual([
+      expect([table, await rowsOf(`select t from ${table} as t where t::text ilike '%${person}%';`)]).toEqual([
         table,
         [],
       ]);
     }
     for (const table of PERSONAL) {
-      expect(sql(`select count(*) from ${table} where user_id = '${person}';`)).toBe("0");
+      expect(await sql(`select count(*) from ${table} where user_id = '${person}';`)).toBe("0");
     }
 
     // What it was in the middle of was paid all the same.
     expect(await settle(pending, 5 * RESERVE)).toBe(true);
-    expect(month()).toEqual({ reserved: 0, spent: 300 + 5 * RESERVE });
+    expect(await month()).toEqual({ reserved: 0, spent: 300 + 5 * RESERVE });
   });
 });
 
@@ -1135,20 +1141,20 @@ describe("what is old", () => {
     const person = await newPerson();
     const [old, recent] = [randomUUID(), randomUUID()];
     await granted(person, { use: old });
-    sql(`update private.app_ai_days set local_date = local_date - 61 where user_id = '${person}';
+    await sql(`update private.app_ai_days set local_date = local_date - 61 where user_id = '${person}';
       update private.app_ai_messages set claimed_at = now() - interval '61 days' where user_id = '${person}';
       update private.app_ai_reservations set created_at = now() - interval '61 days';`);
     const token = await granted(person, { use: recent });
-    nextDay(person);
-    const before = month();
+    await nextDay(person);
+    const before = await month();
 
-    as("service_role", person, "do $$ begin perform private.drop_old_app_ai(); end $$;");
-    expect(daysOf(person)).toHaveLength(1);
+    await as("service_role", person, "do $$ begin perform private.drop_old_app_ai(); end $$;");
+    expect(await daysOf(person)).toHaveLength(1);
     expect(
-      rowsOf(`select message_id from private.app_ai_messages where user_id = '${person}';`),
+      await rowsOf(`select message_id from private.app_ai_messages where user_id = '${person}';`),
     ).toEqual([recent]);
-    expect(rowsOf("select token from private.app_ai_reservations;")).toEqual([token]);
-    expect(month()).toEqual(before);
+    expect(await rowsOf("select token from private.app_ai_reservations;")).toEqual([token]);
+    expect(await month()).toEqual(before);
   });
 
   it.each([
@@ -1158,10 +1164,8 @@ describe("what is old", () => {
   ])("goes away at once when the planner believes that there is %s", async (_, believed) => {
     const person = await newPerson();
     const tables = ["app_ai_days", "app_ai_messages", "app_ai_reservations"];
-    const [count, rollback] = execFileSync("docker", AS_OWNER, {
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "pipe"],
-      input: `begin;
+    const [count, rollback] = (
+      await owner.run(`begin;
         insert into private.app_ai_days (user_id, local_date)
           select '${person}', current_date - 61 - n from generate_series(1, 20000) as n;
         insert into private.app_ai_messages (user_id, message_id, claimed_at)
@@ -1174,10 +1178,8 @@ describe("what is old", () => {
         do $$ begin perform private.drop_old_app_ai(); end $$;
         select ${tables.map((table) => `(select count(*) from private.${table})`).join(" || ' ' || ")};
         rollback;
-        select 'rolled back ' || count(*) from private.app_ai_days where user_id = '${person}';`,
-    })
-      .trim()
-      .split(/\r?\n/);
+        select 'rolled back ' || count(*) from private.app_ai_days where user_id = '${person}';`)
+    ).split(/\r?\n/);
     // A thousand of each, and not one more.
     expect(count).toBe("19000 19000 19000");
     expect(rollback).toBe("rolled back 0");
@@ -1187,7 +1189,7 @@ describe("what is old", () => {
     const person = await newPerson();
     const old = randomUUID();
     await granted(person, { use: old });
-    sql(`update private.app_ai_messages set claimed_at = now() - interval '61 days' where user_id = '${person}';`);
+    await sql(`update private.app_ai_messages set claimed_at = now() - interval '61 days' where user_id = '${person}';`);
     const asking = (use: string): string =>
       `set local role service_role; select answer from public.claim_app_ai('${person}', '${use}', 'chat', ${PER_DAY}, ${MONTH_LIMIT}, ${RESERVE});`;
 
@@ -1204,7 +1206,7 @@ describe("what is old", () => {
     await retry.finish("commit;");
     expect(await cleans.answer).toBe("granted");
     await cleans.finish("commit;");
-    expect(sql(`select attempts from private.app_ai_messages where message_id = '${old}';`)).toBe("2");
+    expect(await sql(`select attempts from private.app_ai_messages where message_id = '${old}';`)).toBe("2");
   });
 });
 
@@ -1237,15 +1239,15 @@ describe("who may do it", () => {
     expect(await rest(`rpc/${name}`, { apikey: secretKey }, body)).toEqual({ code: "ok" });
   });
 
-  it.each([...PUBLIC_FUNCTIONS, ...PRIVATE_FUNCTIONS])("%s is granted to the server only", (name) => {
-    const may = (role: string): string =>
+  it.each([...PUBLIC_FUNCTIONS, ...PRIVATE_FUNCTIONS])("%s is granted to the server only", async (name) => {
+    const may = (role: string): Promise<string> =>
       sql(`select has_function_privilege('${role}', '${name}', 'execute');`);
-    expect(["anon", "authenticated", "service_role"].map(may)).toEqual(["f", "f", "t"]);
+    expect(await Promise.all(["anon", "authenticated", "service_role"].map(may))).toEqual(["f", "f", "t"]);
   });
 
-  it("the schema private is used by the server only", () => {
-    const may = (role: string): string => sql(`select has_schema_privilege('${role}', 'private', 'usage');`);
-    expect(["anon", "authenticated", "service_role"].map(may)).toEqual(["f", "f", "t"]);
+  it("the schema private is used by the server only", async () => {
+    const may = (role: string): Promise<string> => sql(`select has_schema_privilege('${role}', 'private', 'usage');`);
+    expect(await Promise.all(["anon", "authenticated", "service_role"].map(may))).toEqual(["f", "f", "t"]);
   });
 
   it.each(PRIVATE_FUNCTIONS)("%s is not in the API", async (name) => {
@@ -1258,13 +1260,13 @@ describe("who may do it", () => {
   });
 
   it.each(TABLES)("%s has RLS, no policy, and no grant but those of the server", async (table) => {
-    const [rls, policies] = rowsOf(
+    const [rls, policies] = await rowsOf(
       `select relrowsecurity from pg_catalog.pg_class where oid = '${table}'::regclass;
        select count(*) from pg_catalog.pg_policy where polrelid = '${table}'::regclass;`,
     );
     expect([rls, policies]).toEqual(["t", "0"]);
 
-    const grantees = rowsOf(
+    const grantees = await rowsOf(
       `select distinct grantee from information_schema.role_table_grants
        where table_schema || '.' || table_name = '${table}' and grantee <> 'postgres'
        union select distinct grantee from information_schema.column_privileges
@@ -1278,35 +1280,35 @@ describe("who may do it", () => {
     }
   });
 
-  it.each(IMPERSONAL)("%s has no column for a person", (table) => {
+  it.each(IMPERSONAL)("%s has no column for a person", async (table) => {
     expect(
-      rowsOf(
+      await rowsOf(
         `select conname from pg_catalog.pg_constraint where conrelid = '${table}'::regclass and contype = 'f';`,
       ),
     ).toEqual([]);
     expect(
-      rowsOf(
+      await rowsOf(
         `select attname from pg_catalog.pg_attribute where attrelid = '${table}'::regclass and attname in ('user_id', 'person', 'use_id', 'message_id');`,
       ),
     ).toEqual([]);
   });
 
-  it("the server cannot delete a month", () => {
+  it("the server cannot delete a month", async () => {
     expect(
-      sql("select has_table_privilege('service_role', 'private.app_ai_months', 'delete, truncate');"),
+      await sql("select has_table_privilege('service_role', 'private.app_ai_months', 'delete, truncate');"),
     ).toBe("f");
   });
 
   it("nobody reads nor changes what is of another person, nor what is theirs, nor claims", async () => {
     for (const { id: person } of [alice, bob]) await granted(person);
-    const rows = (): string[][] =>
-      TABLES.map((table) => rowsOf(`select t from ${table} as t order by t::text;`));
-    const before = rows();
+    const rows = (): Promise<string[][]> =>
+      Promise.all(TABLES.map((table) => rowsOf(`select t from ${table} as t order by t::text;`)));
+    const before = await rows();
     expect(before.every((table) => table.length > 0)).toBe(true);
 
-    const refused = (role: "anon" | "authenticated", userId: string, statement: string): boolean => {
+    const refused = async (role: "anon" | "authenticated", userId: string, statement: string): Promise<boolean> => {
       try {
-        as(role, userId, statement);
+        await as(role, userId, statement);
         return false;
       } catch (error) {
         return String(error).includes("permission denied");
@@ -1326,9 +1328,9 @@ describe("who may do it", () => {
         `update ${table} set ${change};`,
         `delete from ${table};`,
       ]) {
-        expect([statement, refused("authenticated", alice.id, statement)]).toEqual([statement, true]);
-        expect([statement, refused("authenticated", bob.id, statement)]).toEqual([statement, true]);
-        expect([statement, refused("anon", "", statement)]).toEqual([statement, true]);
+        expect([statement, await refused("authenticated", alice.id, statement)]).toEqual([statement, true]);
+        expect([statement, await refused("authenticated", bob.id, statement)]).toEqual([statement, true]);
+        expect([statement, await refused("anon", "", statement)]).toEqual([statement, true]);
       }
     }
     for (const call of [
@@ -1339,9 +1341,9 @@ describe("who may do it", () => {
       `select * from public.claim_app_ai('${alice.id}', '${id}', 'chat', 5, 10, 1);`,
       `select public.settle_app_ai('${id}', 0);`,
     ]) {
-      expect([call, refused("authenticated", alice.id, call)]).toEqual([call, true]);
-      expect([call, refused("anon", "", call)]).toEqual([call, true]);
+      expect([call, await refused("authenticated", alice.id, call)]).toEqual([call, true]);
+      expect([call, await refused("anon", "", call)]).toEqual([call, true]);
     }
-    expect(rows()).toEqual(before);
+    expect(await rows()).toEqual(before);
   });
 });

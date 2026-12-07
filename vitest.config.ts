@@ -18,6 +18,12 @@ export default defineConfig({
           environment: 'node',
           include: ['**/*.test.ts'],
           exclude: ['node_modules', '.next', 'supabase/tests/**'],
+          // The files of a worker share one module graph: the packages they import (`ai`, the
+          // providers, zod) are loaded once per worker instead of once per file. Vitest still
+          // runs each file's own modules and `vi.mock` again; what a file stubs is undone.
+          isolate: false,
+          unstubEnvs: true,
+          unstubGlobals: true,
         },
       },
       {
@@ -27,6 +33,8 @@ export default defineConfig({
           name: 'db',
           environment: 'node',
           include: ['supabase/tests/**/*.db.test.ts'],
+          // Reads the local stack once per run and gives it to every file with `inject`.
+          globalSetup: ['supabase/tests/global-setup.ts'],
           fileParallelism: false,
           testTimeout: 20_000,
           hookTimeout: 60_000,

@@ -6,7 +6,12 @@ export interface LocalStack {
   apiUrl: string;
   publishableKey: string;
   secretKey: string;
+  /** The Postgres URL of the stack, as the `postgres` role. */
+  dbUrl: string;
 }
+
+/** Only this machine: a URL of another host is refused. */
+const LOCAL_HOST = /^(127\.0\.0\.1|localhost)$/;
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 // The wrapper runs the CLI through WSL on Windows, where the Windows binary is blocked.
@@ -51,9 +56,21 @@ export function readLocalStack(): LocalStack {
     throw new Error(`Refusing to use a Supabase stack that is not local: ${apiUrl}`);
   }
 
+  const dbUrl = required(values, 'DB_URL');
+  assertLocalDbUrl(dbUrl);
+
   return {
     apiUrl,
     publishableKey: required(values, 'PUBLISHABLE_KEY'),
     secretKey: required(values, 'SECRET_KEY'),
+    dbUrl,
   };
+}
+
+/** Refuses a Postgres URL that is not on this machine. The error names the host only. */
+export function assertLocalDbUrl(dbUrl: string): void {
+  const url = new URL(dbUrl);
+  if (!/^postgres(ql)?:$/.test(url.protocol) || !LOCAL_HOST.test(url.hostname)) {
+    throw new Error(`Refusing to use a database that is not local: ${url.host}`);
+  }
 }

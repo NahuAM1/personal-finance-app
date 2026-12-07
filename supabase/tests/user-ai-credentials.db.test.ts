@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {
   createAdminClient,
   createAnonClient,
@@ -7,7 +7,6 @@ import {
   deleteTestUser,
 } from '@/lib/testing/supabase-local';
 import type { TestUser } from '@/lib/testing/supabase-local';
-import { readLocalStack } from '@/scripts/local-supabase';
 import type { LocalStack } from '@/scripts/local-supabase';
 import type { Database } from '@/types/database';
 
@@ -34,7 +33,7 @@ let alice: TestUser;
 let bob: TestUser;
 
 beforeAll(async () => {
-  stack = readLocalStack();
+  stack = inject('localStack');
   server = createAdminClient(stack);
   visitor = createAnonClient(stack);
   alice = await createTestUser(stack);
