@@ -158,6 +158,51 @@ export interface Database {
           updated_at?: string
         }
       }
+      ai_usage: {
+        Row: {
+          id: string
+          user_id: string
+          provider: string
+          model: string
+          purpose: string
+          input_tokens: number
+          output_tokens: number
+          cached_input_tokens: number
+          estimated_cost_micros: number | null
+          outcome: string
+          paid_by: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          provider: string
+          model: string
+          purpose: string
+          input_tokens?: number
+          output_tokens?: number
+          cached_input_tokens?: number
+          estimated_cost_micros?: number | null
+          outcome: string
+          paid_by?: string
+          created_at?: string
+        }
+        // Append only: no API role may change a row.
+        Update: {
+          id?: string
+          user_id?: string
+          provider?: string
+          model?: string
+          purpose?: string
+          input_tokens?: number
+          output_tokens?: number
+          cached_input_tokens?: number
+          estimated_cost_micros?: number | null
+          outcome?: string
+          paid_by?: string
+          created_at?: string
+        }
+      }
       services: {
         Row: {
           id: string

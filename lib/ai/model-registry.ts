@@ -155,7 +155,7 @@ export interface PhotoTokens {
 }
 
 /**
- * Of what the app sends, by provider. Null: nobody says it. The AI of AUREN reserves what a
+ * Of what the app sends, by provider. Null: nobody says it. The app's AI reserves what a
  * message may cost, so this is never less than the most.
  */
 export const PHOTO_TOKENS: { readonly [provider in AiProvider]: PhotoTokens | null } = {

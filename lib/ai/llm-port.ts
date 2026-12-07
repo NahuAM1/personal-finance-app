@@ -11,7 +11,7 @@ export interface LlmConnection {
   /** For `openai_compatible` only, null for the rest. */
   baseUrl: string | null;
   /** Who pays for it, when it is not the person. */
-  paidBy?: "auren";
+  paidBy?: "app";
 }
 
 export type LlmFailureCode =
@@ -82,7 +82,7 @@ export interface ChatStepFailure {
 }
 
 /**
- * How AUREN talks to a model. It never throws, nor gives back the key or the text of
+ * How the app talks to a model. It never throws, nor gives back the key or the text of
  * the provider's errors.
  */
 export interface LlmPort {
