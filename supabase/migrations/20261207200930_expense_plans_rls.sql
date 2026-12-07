@@ -7,8 +7,8 @@ alter table public.expense_plans enable row level security;
 -- Signed-out visitors have no business with expense plans.
 revoke all on table public.expense_plans from anon;
 
--- The policies applied to PUBLIC and had no WITH CHECK on update, so an owner
--- could hand a plan to another user. They now apply to signed-in users only.
+-- The policies applied to PUBLIC. They now apply to signed-in users only, and the
+-- update policy states its WITH CHECK instead of relying on USING being reused.
 drop policy "Users can view own expense plans" on public.expense_plans;
 drop policy "Users can insert own expense plans" on public.expense_plans;
 drop policy "Users can update own expense plans" on public.expense_plans;

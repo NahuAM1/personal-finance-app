@@ -89,11 +89,12 @@ describe('expense_plans row level security', () => {
   it('does not let a user move their plan to another user', async () => {
     const plan = await createPlan(alice, 'Alice house');
 
+    // No .select(): RETURNING would let the SELECT policy refuse it first, and this
+    // test is about the update's WITH CHECK.
     const { error } = await alice.client
       .from('expense_plans')
       .update({ user_id: bob.id })
-      .eq('id', plan.id)
-      .select('id');
+      .eq('id', plan.id);
 
     expect(error?.code).toBe('42501');
     expect(await readPlanAsAdmin(plan.id)).toMatchObject({ user_id: alice.id });
