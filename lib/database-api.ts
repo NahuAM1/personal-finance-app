@@ -503,7 +503,7 @@ export async function updateMovement(transactionId: string, userId: string, chan
   if (!canEditMovement(current)) throw new Error("Este movimiento no se puede editar.")
 
   const lock = lockForLinks(await getMovementLinks(current))
-  const update = buildMovementUpdate(changes, lock)
+  const update = buildMovementUpdate(changes, lock, current)
 
   if (!lock) {
     // Same guard as addTransaction: amounts must be in the stored base currency.
@@ -522,9 +522,12 @@ export async function updateMovement(transactionId: string, userId: string, chan
     .single()
   if (updateError) throw updateError
 
-  const affectsBalance =
-    !lock && (update.amount !== current.amount || update.type !== current.type || update.date !== current.date)
-  if (affectsBalance) await syncBalances(userId, supabase)
+  // Rewrite the running balances from the earlier of the old and new dates on. It runs on every
+  // unlocked save (it only writes rows that are off), so retrying a save whose sync failed repairs it.
+  if (!lock && update.date) {
+    const fromDate = update.date < current.date ? update.date : current.date
+    await syncBalances(userId, supabase, fromDate)
+  }
 
   return saved
 }

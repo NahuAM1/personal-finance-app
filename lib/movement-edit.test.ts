@@ -68,3 +68,19 @@ describe('buildMovementUpdate', () => {
     expect(() => buildMovementUpdate({ ...CHANGES, date: '05/12/2026' }, null)).toThrow('Ingresá una fecha válida.');
   });
 });
+
+describe('buildMovementUpdate edge cases', () => {
+  it('rejects a calendar date that does not exist', () => {
+    expect(() => buildMovementUpdate({ ...CHANGES, date: '2026-02-31' }, null)).toThrow('Ingresá una fecha válida.');
+  });
+
+  it('keeps the stored base amount when the original amount, currency and rate did not change', () => {
+    const current = { amount: 1499.99, original_amount: 1500, currency: 'ARS', exchange_rate: 1 };
+    expect(buildMovementUpdate(CHANGES, null, current).amount).toBe(1499.99);
+  });
+
+  it('uses the new base amount when the money changed', () => {
+    const current = { amount: 1000, original_amount: 1000, currency: 'ARS', exchange_rate: 1 };
+    expect(buildMovementUpdate(CHANGES, null, current).amount).toBe(1500);
+  });
+});

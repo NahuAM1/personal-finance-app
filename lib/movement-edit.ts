@@ -74,17 +74,42 @@ export function lockForLinks(links: readonly MovementLink[]): MovementEditLock |
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The row update to save. Throws a Spanish message for invalid input. */
-export function buildMovementUpdate(changes: MovementChanges, lock: MovementEditLock | null): MovementUpdate {
+/** yyyy-MM-dd that names a real calendar day (2026-02-31 does not). */
+function isCalendarDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+/** The stored money of the movement being edited. */
+export type StoredMoney = Pick<Transaction, 'amount' | 'original_amount' | 'currency' | 'exchange_rate'>;
+
+/**
+ * The row update to save. Throws a Spanish message for invalid input. When the original amount,
+ * currency and rate did not change, the stored base amount is kept, so editing only the text of an
+ * older row never rewrites its amount through rounding.
+ */
+export function buildMovementUpdate(
+  changes: MovementChanges,
+  lock: MovementEditLock | null,
+  current?: StoredMoney
+): MovementUpdate {
   const description = changes.description.trim();
   if (!description) throw new Error('Ingresá una descripción.');
   if (!changes.category) throw new Error('Elegí una categoría.');
 
   if (lock) return { category: changes.category, description };
 
-  if (!ISO_DATE.test(changes.date) || Number.isNaN(Date.parse(changes.date))) {
+  if (!isCalendarDate(changes.date)) {
     throw new Error('Ingresá una fecha válida.');
   }
+
+  const sameMoney =
+    current !== undefined &&
+    current.original_amount === changes.money.original_amount &&
+    current.currency === changes.money.currency &&
+    current.exchange_rate === changes.money.exchange_rate;
 
   return {
     type: changes.type,
@@ -92,5 +117,6 @@ export function buildMovementUpdate(changes: MovementChanges, lock: MovementEdit
     description,
     date: changes.date,
     ...changes.money,
+    amount: sameMoney ? current.amount : changes.money.amount,
   };
 }
