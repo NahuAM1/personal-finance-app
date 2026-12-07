@@ -8,6 +8,7 @@ import { NotificationBell } from '@/components/notification-bell';
 import { UserProfile } from '@/components/user-profile';
 import { OfflineBanner } from './offline-banner';
 import { TAB_TITLES, parentTab, type AppTab } from './nav-items';
+import { TopBarActionSlot } from './top-bar-action';
 
 interface AppTopBarProps {
   activeTab: AppTab;
@@ -61,6 +62,7 @@ export function AppTopBar({ activeTab, onNavigate }: AppTopBarProps) {
         </div>
 
         <div className='flex shrink-0 items-center gap-1'>
+          <TopBarActionSlot />
           <NotificationBell />
           <UserProfile onOpenSettings={() => onNavigate('more')} />
         </div>
