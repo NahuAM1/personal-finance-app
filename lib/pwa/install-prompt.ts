@@ -78,9 +78,13 @@ export function createInstallPromptStore(target: EventTarget) {
       if (!event) return false;
       // A prompt event can be shown only once.
       setState({ ...state, prompt: null });
-      await event.prompt();
-      const { outcome } = await event.userChoice;
-      return outcome === 'accepted';
+      try {
+        await event.prompt();
+        const { outcome } = await event.userChoice;
+        return outcome === 'accepted';
+      } catch {
+        return false;
+      }
     },
   };
 }

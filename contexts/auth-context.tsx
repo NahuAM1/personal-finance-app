@@ -6,7 +6,7 @@ import type { User } from '@supabase/supabase-js';
 import { useRouter } from 'next/navigation';
 import { USER_ROLES } from '@/types/database';
 import type { UserRole } from '@/types/database';
-import { clearPersonalDataCaches } from '@/lib/pwa/data-cache';
+import { clearPersonalDataCaches, shouldClearCachesOnStart } from '@/lib/pwa/data-cache';
 
 interface AuthContextType {
   user: User | null;
@@ -53,7 +53,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       try {
         const {
           data: { session },
+          error,
         } = await supabase.auth.getSession();
+
+        if (shouldClearCachesOnStart({ hasSession: session !== null, failed: error !== null })) {
+          void clearPersonalDataCaches();
+        }
 
         if (mounted) {
           const sessionUser = session?.user ?? null;
@@ -79,7 +84,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setRole(getRoleFromUser(sessionUser));
         setLoading(false);
         if (event === 'SIGNED_OUT') {
-          // Also covers an expired session or a sign out from another tab.
+          // Also covers a sign out from another tab.
           void clearPersonalDataCaches();
         }
         if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {

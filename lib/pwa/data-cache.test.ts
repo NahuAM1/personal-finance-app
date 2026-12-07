@@ -5,6 +5,7 @@ import {
   clearPersonalDataCaches,
   isSupabaseAuthRequest,
   isSupabaseRestRead,
+  shouldClearCachesOnStart,
 } from './data-cache';
 
 const APP = 'https://wallet.example.com';
@@ -52,5 +53,19 @@ describe('clearPersonalDataCaches', () => {
   it('never throws when a delete fails, so sign out always completes', async () => {
     const storage = { delete: vi.fn().mockRejectedValue(new Error('quota')) };
     await expect(clearPersonalDataCaches(storage)).resolves.toBeUndefined();
+  });
+});
+
+describe('shouldClearCachesOnStart', () => {
+  it('clears when the app starts signed out, such as after a sign out on another device', () => {
+    expect(shouldClearCachesOnStart({ hasSession: false, failed: false })).toBe(true);
+  });
+
+  it('keeps the offline copy while signed in', () => {
+    expect(shouldClearCachesOnStart({ hasSession: true, failed: false })).toBe(false);
+  });
+
+  it('keeps the offline copy when the session could not be checked, as happens offline', () => {
+    expect(shouldClearCachesOnStart({ hasSession: false, failed: true })).toBe(false);
   });
 });

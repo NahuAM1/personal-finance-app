@@ -17,6 +17,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useAuth } from '@/contexts/auth-context';
 import { useCurrency } from '@/hooks/use-currency';
 import { usePwaInstall } from '@/hooks/use-pwa-install';
@@ -173,7 +174,10 @@ export function MoreScreen({ onNavigate }: MoreScreenProps) {
 
       <button
         type='button'
-        onClick={() => void signOut()}
+        onClick={async () => {
+          const { error } = await signOut();
+          if (error) toast.error('No se pudo cerrar sesión. Revisá tu conexión e intentá de nuevo.');
+        }}
         className='flex min-h-12 w-full items-center justify-center gap-2 rounded-md border bg-card text-sm font-semibold text-destructive transition-colors hover:bg-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
       >
         <LogOut className='h-4 w-4' aria-hidden='true' />

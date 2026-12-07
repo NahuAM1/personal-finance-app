@@ -14,6 +14,8 @@ const withSerwist = withSerwistInit({
   additionalPrecacheEntries: [{ url: '/~offline', revision }],
   // The service worker only runs in production builds, so `npm run dev` keeps hot reload intact.
   disable: process.env.NODE_ENV === 'development',
+  // Never reload when the connection comes back: it would drop a movement being typed.
+  reloadOnOnline: false,
 });
 
 /** @type {import('next').NextConfig} */

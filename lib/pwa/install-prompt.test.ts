@@ -84,4 +84,14 @@ describe('createInstallPromptStore', () => {
     target.dispatchEvent(new Event('beforeinstallprompt'));
     expect(store.getSnapshot().prompt).toBeNull();
   });
+
+  it('reports a failed prompt as not installed instead of throwing', async () => {
+    const target = new EventTarget();
+    const store = createInstallPromptStore(target);
+    const event = fakePromptEvent('accepted');
+    event.prompt.mockRejectedValue(new Error('already shown'));
+    target.dispatchEvent(event);
+
+    await expect(store.install()).resolves.toBe(false);
+  });
 });

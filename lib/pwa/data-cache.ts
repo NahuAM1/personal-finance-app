@@ -28,6 +28,15 @@ export function isSupabaseAuthRequest(url: URL, appOrigin: string): boolean {
   return url.origin !== appOrigin && url.pathname.startsWith('/auth/v1/');
 }
 
+/**
+ * A session can end without a SIGNED_OUT event in this tab: a sign out on another device revokes the
+ * refresh token and the middleware drops the cookies. Starting signed out then means the copy is stale.
+ * A failed check (offline with an expired token) is not a sign out, so the copy stays.
+ */
+export function shouldClearCachesOnStart({ hasSession, failed }: { hasSession: boolean; failed: boolean }): boolean {
+  return !hasSession && !failed;
+}
+
 type CacheDeleter = Pick<CacheStorage, 'delete'>;
 
 /** Deletes the personal data caches. Never throws: sign out must complete even if this fails. */
