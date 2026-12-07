@@ -8,8 +8,10 @@ import { USER_ROLES } from '@/types/database';
 import type { UserRole } from '@/types/database';
 import {
   SESSION_CHECK_TIMEOUT_MS,
+  belongsToAnotherUser,
   clearOfflineCopy,
   getDeviceStorage,
+  nextDataVersion,
   readOfflineUser,
   resolveSessionCheck,
   saveOfflineUser,
@@ -19,6 +21,8 @@ import {
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  /** Bumps when the app leaves offline mode: screens that load by id read again from the server. */
+  dataVersion: number;
   role: UserRole;
   hasRole: (roles: UserRole[]) => boolean;
   isAdmin: boolean;
@@ -50,6 +54,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<UserRole>(USER_ROLES.FREE);
   const [loading, setLoading] = useState(true);
+  const [dataVersion, setDataVersion] = useState(0);
   const router = useRouter();
   const routerRef = useRef(router);
   routerRef.current = router;
@@ -67,13 +72,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     const applyOutcome = (outcome: SessionCheckOutcome) => {
       if (!mounted) return;
+      const wasOffline = offlineMode;
       offlineMode = outcome.kind === 'offline';
       setOfflineReads(offlineMode);
+      setDataVersion((version) => nextDataVersion(version, wasOffline, outcome));
       switch (outcome.kind) {
-        case 'signed-in':
-          saveOfflineUser(getDeviceStorage(), outcome.user);
+        case 'signed-in': {
+          const storage = getDeviceStorage();
+          if (belongsToAnotherUser(readOfflineUser(storage), outcome.user)) void clearOfflineCopy();
+          saveOfflineUser(storage, outcome.user);
           showUser(outcome.user);
           break;
+        }
         case 'offline':
           showUser(outcome.user);
           break;
@@ -210,6 +220,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     () => ({
       user,
       loading,
+      dataVersion,
       role,
       hasRole,
       isAdmin,
@@ -220,7 +231,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       resetPassword,
       updatePassword,
     }),
-    [user, loading, role, hasRole, isAdmin, signIn, signUp, signOut, signInWithGoogle, resetPassword, updatePassword]
+    [user, loading, dataVersion, role, hasRole, isAdmin, signIn, signUp, signOut, signInWithGoogle, resetPassword, updatePassword]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
