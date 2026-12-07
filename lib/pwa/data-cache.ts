@@ -29,6 +29,20 @@ export function isSupabaseAuthRequest(url: URL, appOrigin: string): boolean {
 }
 
 export const OFFLINE_READ_MESSAGE = 'Sin conexión: este dato no está guardado en el dispositivo.';
+export const OFFLINE_WRITE_MESSAGE = 'Para cargar o editar necesitás conexión.';
+
+/**
+ * Message for a failed save. In offline mode every write is refused with the OFFLINE code (or, once
+ * wrapped in an Error, the offline read message), which asks for a connection. Anything else keeps
+ * the previous behavior: an Error's own message, otherwise the fallback.
+ */
+export function describeWriteError(error: unknown, fallback: string): string {
+  const refusedOffline =
+    (typeof error === 'object' && error !== null && 'code' in error && error.code === 'OFFLINE') ||
+    (error instanceof Error && error.message === OFFLINE_READ_MESSAGE);
+  if (refusedOffline) return OFFLINE_WRITE_MESSAGE;
+  return error instanceof Error ? error.message : fallback;
+}
 
 type CacheOpener = { open: (cacheName: string) => Promise<Pick<Cache, 'match'>> };
 

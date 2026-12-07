@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  OFFLINE_READ_MESSAGE,
+  OFFLINE_WRITE_MESSAGE,
   PERSONAL_DATA_CACHES,
   SUPABASE_DATA_CACHE,
   clearPersonalDataCaches,
+  describeWriteError,
   isSupabaseAuthRequest,
   isSupabaseRestRead,
   readFromOfflineCache,
@@ -88,5 +91,18 @@ describe('readFromOfflineCache', () => {
   it('never sends writes anywhere, so nothing is saved by mistake while offline', async () => {
     const res = await readFromOfflineCache(URL_LOANS, { method: 'POST', body: '{}' }, fakeCaches({ [URL_LOANS]: '[]' }));
     expect(res.status).toBe(503);
+  });
+});
+
+describe('describeWriteError', () => {
+  it('asks for a connection when offline mode refused the save', async () => {
+    const refused = await readFromOfflineCache(`${SUPABASE}/rest/v1/transactions`, { method: 'POST' }, undefined);
+    expect(describeWriteError(await refused.json(), 'No se pudo agregar la transacción')).toBe(OFFLINE_WRITE_MESSAGE);
+    expect(describeWriteError(new Error(OFFLINE_READ_MESSAGE), 'No se pudo pagar la cuota')).toBe(OFFLINE_WRITE_MESSAGE);
+  });
+
+  it('keeps the message of any other Error and the fallback for anything else', () => {
+    expect(describeWriteError(new Error('Elegí una categoría.'), 'No se pudo actualizar el movimiento')).toBe('Elegí una categoría.');
+    expect(describeWriteError({ message: 'duplicate key', code: '23505' }, 'No se pudo registrar el pago')).toBe('No se pudo registrar el pago');
   });
 });
