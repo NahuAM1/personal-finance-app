@@ -4,6 +4,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import type { FormatAmount } from '@/hooks/use-dashboard-data';
+import { wrapAfterCurrencyCode } from '@/lib/currency/money-label';
 
 interface BalanceHeroCardProps {
   baseCurrency: string;
@@ -72,7 +73,7 @@ export function BalanceHeroCard({
             liquidBalance >= 0 ? 'text-foreground' : 'text-destructive'
           }`}
         >
-          {formatAmount(liquidBalance)}
+          {wrapAfterCurrencyCode(formatAmount(liquidBalance))}
         </p>
         <dl className='flex flex-col gap-1 pt-1'>
           {lines.map((line: BalanceLine) => (

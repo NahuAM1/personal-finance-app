@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import type { FormatAmount } from '@/hooks/use-dashboard-data';
+import { wrapAfterCurrencyCode } from '@/lib/currency/money-label';
 
 interface MonthSummaryTilesProps {
   /** Full month name for the accessible label, such as "Diciembre". */
@@ -38,14 +39,14 @@ export function MonthSummaryTiles({
             <ArrowUp className='h-4 w-4 shrink-0 text-success' aria-hidden='true' />
             <span className='truncate text-label text-muted-foreground'>Ingresos · {shortLabel}</span>
           </div>
-          <p className='break-words text-title tabular-nums text-success'>{formatAmount(income)}</p>
+          <p className='break-words text-title tabular-nums text-success'>{wrapAfterCurrencyCode(formatAmount(income))}</p>
         </div>
         <div className='flex min-w-0 flex-col gap-1 pl-3'>
           <div className='flex items-center gap-1'>
             <ArrowDown className='h-4 w-4 shrink-0 text-destructive' aria-hidden='true' />
             <span className='truncate text-label text-muted-foreground'>Gastos · {shortLabel}</span>
           </div>
-          <p className='break-words text-title tabular-nums text-foreground'>{formatAmount(expenses)}</p>
+          <p className='break-words text-title tabular-nums text-foreground'>{wrapAfterCurrencyCode(formatAmount(expenses))}</p>
         </div>
       </Card>
     </section>
