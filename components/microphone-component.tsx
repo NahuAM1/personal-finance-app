@@ -3,6 +3,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { Button } from './ui/button';
+import { Card } from './ui/card';
 
 interface SpeechRecognitionResult {
   readonly isFinal: boolean;
@@ -185,50 +186,44 @@ export function MicrophoneComponent({
   }, []);
 
   return (
-    <div className='flex items-center justify-center h-screen w-full relative bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 dark:from-gray-950 dark:via-emerald-950/20 dark:to-gray-950 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]'>
-      {/* Decorative background elements */}
-      <div className='absolute inset-0 overflow-hidden pointer-events-none'>
-        <div className='absolute -top-40 -right-40 w-80 h-80 bg-emerald-400/20 rounded-full blur-3xl' />
-        <div className='absolute -bottom-40 -left-40 w-80 h-80 bg-teal-400/20 rounded-full blur-3xl' />
-      </div>
-
-      <div className='absolute top-4 right-4 z-10'>
+    <Card className='relative flex min-h-[320px] w-full items-center justify-center px-4 pb-8 pt-14'>
+      <div className='absolute right-2 top-2'>
         <Button
           onClick={handleClose}
           variant='ghost'
           size='icon'
-          className='hover:bg-emerald-100 dark:hover:bg-emerald-900/50 rounded-full'
+          className='text-muted-foreground'
           aria-label='Cerrar grabación'
         >
           <X className='w-5 h-5' aria-hidden='true' />
         </Button>
       </div>
 
-      <div className='w-full relative z-10'>
+      <div className='w-full'>
         {(isRecording || transcript) && (
-          <div className='w-[280px] m-auto rounded-2xl border-2 border-emerald-100 dark:border-emerald-900 p-5 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl shadow-xl shadow-emerald-500/10'>
-            <div className='flex-1 flex w-full justify-between items-center'>
-              <div className='space-y-1'>
-                <p className='text-sm font-semibold leading-none text-gray-900 dark:text-gray-100'>
+          <div className='mx-auto w-full max-w-sm rounded-md border bg-background p-4'>
+            <div className='flex w-full items-center justify-between gap-3'>
+              <div className='min-w-0 space-y-1'>
+                <p className='text-title-sm text-foreground'>
                   {recordingComplete ? 'Grabación completada' : 'Grabando\u2026'}
                 </p>
-                <p className='text-sm text-gray-500 dark:text-gray-400'>
+                <p className='text-sm text-muted-foreground'>
                   {recordingComplete
                     ? 'Procesando tu mensaje\u2026'
                     : 'Habla claramente\u2026'}
                 </p>
               </div>
               {isRecording && (
-                <div className='relative'>
-                  <div className='rounded-full w-4 h-4 bg-red-500 animate-pulse motion-reduce:animate-none' />
-                  <div className='absolute inset-0 rounded-full bg-red-400 animate-ping motion-reduce:animate-none opacity-75' />
-                </div>
+                <span
+                  className='h-3 w-3 shrink-0 rounded-full bg-destructive animate-pulse motion-reduce:animate-none'
+                  aria-hidden='true'
+                />
               )}
             </div>
 
             {transcript && (
-              <div className='border-2 border-emerald-100 dark:border-emerald-900 rounded-xl p-3 mt-4 bg-emerald-50/50 dark:bg-emerald-950/30 max-h-40 overflow-y-auto'>
-                <p className='mb-0 text-sm text-gray-700 dark:text-gray-300'>{transcript}</p>
+              <div className='mt-4 max-h-40 overflow-y-auto rounded-md bg-muted p-3'>
+                <p className='mb-0 break-words text-sm text-foreground'>{transcript}</p>
               </div>
             )}
           </div>
@@ -238,28 +233,28 @@ export function MicrophoneComponent({
           {isRecording ? (
             <button
               onClick={handleToggleRecording}
-              className='mt-10 flex items-center justify-center bg-gradient-to-r from-red-500 to-rose-500 hover:from-red-600 hover:to-rose-600 rounded-full w-16 h-16 md:w-20 md:h-20 focus:outline-none focus-visible:ring-4 focus-visible:ring-red-500/30 shadow-lg shadow-red-500/30 transition-transform duration-200 hover:scale-105 motion-reduce:transition-none touch-action-manipulation'
+              className='mt-8 flex h-16 w-16 items-center justify-center rounded-full bg-destructive text-destructive-foreground transition-colors duration-150 hover:bg-destructive/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none touch-manipulation'
               aria-label='Detener grabación'
             >
               <svg
-                className='h-8 w-8 md:h-10 md:w-10'
+                className='h-7 w-7'
                 viewBox='0 0 24 24'
                 xmlns='http://www.w3.org/2000/svg'
                 aria-hidden='true'
               >
-                <path fill='white' d='M6 19h4V5H6v14zm8-14v14h4V5h-4z' />
+                <path fill='currentColor' d='M6 19h4V5H6v14zm8-14v14h4V5h-4z' />
               </svg>
             </button>
           ) : (
             <button
               onClick={handleToggleRecording}
-              className='mt-10 flex items-center justify-center bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 rounded-full w-16 h-16 md:w-20 md:h-20 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/30 shadow-lg shadow-emerald-500/30 transition-transform duration-200 hover:scale-105 motion-reduce:transition-none touch-action-manipulation'
+              className='mt-8 flex h-16 w-16 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors duration-150 hover:bg-primary/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none touch-manipulation'
               aria-label='Iniciar grabación'
             >
               <svg
                 viewBox='0 0 256 256'
                 xmlns='http://www.w3.org/2000/svg'
-                className='w-8 h-8 md:w-10 md:h-10 text-white'
+                className='h-7 w-7'
                 aria-hidden='true'
               >
                 <path
@@ -271,10 +266,10 @@ export function MicrophoneComponent({
           )}
         </div>
 
-        <p className='text-center text-sm text-gray-500 dark:text-gray-400 mt-6'>
+        <p className='mt-4 text-center text-sm text-muted-foreground'>
           {isRecording ? 'Toca para detener' : 'Toca para grabar'}
         </p>
       </div>
-    </div>
+    </Card>
   );
 }

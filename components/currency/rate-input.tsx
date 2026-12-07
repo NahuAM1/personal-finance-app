@@ -115,7 +115,7 @@ export function RateInput({
   const rateId = `${idPrefix}-rate`;
 
   return (
-    <div className='min-w-0 space-y-1.5 rounded-md border bg-muted/30 p-2.5'>
+    <div className='min-w-0 space-y-2 rounded-md border bg-muted/50 p-3'>
       <Label htmlFor={rateId} className='text-xs text-muted-foreground'>
         Cotización
       </Label>
@@ -137,7 +137,7 @@ export function RateInput({
           }}
           disabled={isDisabled}
           autoComplete='off'
-          className='h-8 min-w-0 flex-1 tabular-nums'
+          className='min-w-0 flex-1 tabular-nums'
           aria-describedby={`${rateId}-help`}
         />
         <span className='shrink-0'>{baseCurrency}</span>
@@ -159,32 +159,32 @@ export function RateInput({
         {value.rateSource === 'manual' && autoFetch && (
           <Button
             type='button'
-            variant='ghost'
+            variant='link'
             size='sm'
-            className='h-6 px-1.5 text-xs'
+            className='h-11 px-1'
             onClick={() => {
               onChange({ rate: '', rateSource: 'auto' });
               setRetry((n) => n + 1);
             }}
             disabled={isDisabled}
           >
-            <RotateCcw className='mr-1 h-3 w-3' />
+            <RotateCcw className='h-4 w-4' aria-hidden='true' />
             Restaurar cotización automática
           </Button>
         )}
       </div>
       {notice === 'stale' && (
-        <p className='text-xs text-amber-600 dark:text-amber-400' role='status'>
+        <p className='text-xs text-warning' role='status'>
           No pudimos actualizar la cotización: usamos la última disponible. Revisala antes de guardar.
         </p>
       )}
       {notice === 'fallback' && (
-        <p className='text-xs text-amber-600 dark:text-amber-400' role='status'>
+        <p className='text-xs text-warning' role='status'>
           No había cotización exacta para esa fecha o tipo: usamos una alternativa. Podés editarla.
         </p>
       )}
       {notice === 'manual-required' && (
-        <p className='text-xs text-red-600 dark:text-red-400' role='alert'>
+        <p className='text-xs text-destructive' role='alert'>
           No pudimos obtener la cotización. Ingresala manualmente para poder guardar.
         </p>
       )}

@@ -79,7 +79,7 @@ export function ExpenseForm({ onSubmit }: ExpenseFormProps) {
   };
 
   return (
-    <form onSubmit={handleSubmit} className='space-y-4'>
+    <form onSubmit={handleSubmit} className='flex flex-col gap-4'>
       <AmountWithCurrencyInput
         idPrefix='expense'
         value={expenseForm}
@@ -120,7 +120,7 @@ export function ExpenseForm({ onSubmit }: ExpenseFormProps) {
         />
       </div>
 
-      <Button type='submit' className='w-full'>
+      <Button type='submit' size='lg' className='mt-2 w-full'>
         Registrar Gasto
       </Button>
     </form>
