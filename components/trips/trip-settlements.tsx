@@ -1,9 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight, CheckCircle2, Loader2 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { CheckCircle2, Loader2 } from 'lucide-react';
+import { Card } from '@/components/ui/card';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,17 +29,16 @@ interface TripSettlementsProps {
   members: TripMember[];
   expenses: TripExpenseWithShares[];
   settlements: DebtSettlement[];
-  balances: Map<string, number>;
   currentUserId: string;
   onSettled: () => void;
 }
 
+/** Stitch "Quién le debe a quién": pending debts per pair, each settled with "Liquidar". */
 export function TripSettlements({
   trip,
   members,
   expenses,
   settlements,
-  balances,
   currentUserId,
   onSettled,
 }: TripSettlementsProps): React.JSX.Element {
@@ -89,84 +87,56 @@ export function TripSettlements({
   };
 
   return (
-    <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
-      <Card className='min-w-0'>
-        <CardHeader className='pb-2'>
-          <CardTitle className='text-title'>Balance de cada persona</CardTitle>
-        </CardHeader>
-        <CardContent className='divide-y'>
-          {members
-            .filter((m) => balances.has(m.id))
-            .map((m) => {
-              const balance = balances.get(m.id) || 0;
-              return (
-                <div key={m.id} className='flex min-h-12 min-w-0 items-center justify-between gap-2 py-2 text-sm'>
-                  <span className='truncate text-foreground'>{m.display_name}</span>
-                  <span
-                    className={cn(
-                      'shrink-0 font-medium tabular-nums',
-                      balance > 0.005 && 'text-success',
-                      balance < -0.005 && 'text-destructive',
-                      Math.abs(balance) <= 0.005 && 'text-muted-foreground'
-                    )}
-                  >
-                    {balance > 0.005 ? 'le deben ' : balance < -0.005 ? 'debe ' : ''}
-                    {Math.abs(balance) <= 0.005 ? 'al día' : money(Math.abs(balance))}
-                  </span>
-                </div>
-              );
-            })}
-        </CardContent>
-      </Card>
+    <section aria-labelledby='trip-settlements-title' className='flex flex-col gap-2'>
+      <h2 id='trip-settlements-title' className='text-headline-sm text-foreground'>
+        Quién le debe a quién
+      </h2>
 
-      <Card className='min-w-0'>
-        <CardHeader className='pb-2'>
-          <CardTitle className='text-title'>Transferencias pendientes</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {settlements.length === 0 ? (
-            <div className='py-6 text-center'>
-              <div className='mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft'>
-                <CheckCircle2 className='h-6 w-6 text-primary' aria-hidden='true' />
-              </div>
-              <p className='text-sm text-muted-foreground'>No hay deudas pendientes</p>
-            </div>
-          ) : (
-            <ul className='divide-y'>
-              {settlements.map((s) => (
-                <li
-                  key={`${s.fromMemberId}-${s.toMemberId}`}
-                  className='flex min-h-14 flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3'
-                >
-                  <div className='flex min-w-0 flex-1 items-center gap-2'>
-                    <span className='truncate text-title-sm text-foreground'>{nameOf(s.fromMemberId)}</span>
-                    <ArrowRight className='h-4 w-4 shrink-0 text-muted-foreground' aria-hidden='true' />
-                    <span className='truncate text-title-sm text-foreground'>{nameOf(s.toMemberId)}</span>
-                  </div>
-                  <div className='flex items-center justify-between gap-3 sm:justify-end'>
-                    <span className='text-title-sm tabular-nums text-foreground'>{money(s.amount)}</span>
-                    {canSettle(s) && (
-                      <Button
-                        variant='secondary'
-                        onClick={() => setConfirm(s)}
-                        disabled={settling}
-                        className='rounded-full'
-                      >
-                        Saldar
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+      {settlements.length === 0 ? (
+        <Card className='flex items-center gap-3 px-4 py-3'>
+          <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft'>
+            <CheckCircle2 className='h-5 w-5 text-primary' aria-hidden='true' />
+          </span>
+          <p className='text-sm text-muted-foreground'>No hay deudas pendientes</p>
+        </Card>
+      ) : (
+        <Card className='min-w-0'>
+          <ul className='divide-y'>
+            {settlements.map((s) => (
+              <li
+                key={`${s.fromMemberId}-${s.toMemberId}`}
+                className='flex min-h-[60px] items-center justify-between gap-2 px-4 py-3'
+              >
+                <span className='min-w-0 truncate text-title-sm text-foreground'>
+                  {nameOf(s.fromMemberId)} → {nameOf(s.toMemberId)}
+                </span>
+                <div className='flex shrink-0 items-center gap-2'>
+                  <span className='text-title-sm tabular-nums text-primary'>{money(s.amount)}</span>
+                  {canSettle(s) && (
+                    <button
+                      type='button'
+                      onClick={() => setConfirm(s)}
+                      disabled={settling}
+                      aria-label={`Liquidar deuda de ${nameOf(s.fromMemberId)} con ${nameOf(s.toMemberId)}`}
+                      className={cn(
+                        'inline-flex min-h-9 items-center rounded-full border border-brand-border bg-brand-soft px-3 text-label text-primary transition-colors hover:bg-brand-soft/70',
+                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50'
+                      )}
+                    >
+                      Liquidar
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <AlertDialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Saldar deuda</AlertDialogTitle>
+            <AlertDialogTitle>Liquidar deuda</AlertDialogTitle>
             <AlertDialogDescription>
               {confirm && (
                 <>
@@ -191,6 +161,6 @@ export function TripSettlements({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </section>
   );
 }

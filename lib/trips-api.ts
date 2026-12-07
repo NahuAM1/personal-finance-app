@@ -20,7 +20,14 @@ import {
 type TripInsert = Database['public']['Tables']['trips']['Insert'];
 type TripUpdate = Database['public']['Tables']['trips']['Update'];
 
-export type TripWithTotals = Trip & { total_spent: number };
+/** Member fields the trip cards show (initials, names and the people count). */
+export type TripMemberPreview = Pick<TripMember, 'id' | 'display_name'>;
+
+export type TripWithTotals = Trip & {
+  total_spent: number;
+  /** Accepted members, in the order they joined. */
+  members: TripMemberPreview[];
+};
 
 export const TRIP_TRANSACTION_CATEGORY = 'Viaje';
 
@@ -47,16 +54,24 @@ export interface TripExpenseInput {
 export async function getTrips(): Promise<TripWithTotals[]> {
   const { data, error } = await supabase
     .from('trips')
-    .select('*, trip_expenses(amount)')
+    .select('*, trip_expenses(amount), trip_members(id, display_name, invite_status, joined_at)')
     .order('created_at', { ascending: false });
 
   if (error) throw error;
 
-  const rows = (data || []) as unknown as (Trip & { trip_expenses: { amount: number }[] | null })[];
-  return rows.map(({ trip_expenses, ...trip }) => ({
+  type MemberRow = TripMemberPreview & Pick<TripMember, 'invite_status' | 'joined_at'>;
+  const rows = (data || []) as unknown as (Trip & {
+    trip_expenses: { amount: number }[] | null;
+    trip_members: MemberRow[] | null;
+  })[];
+  return rows.map(({ trip_expenses, trip_members, ...trip }) => ({
     ...trip,
     total_spent:
       Math.round((trip_expenses || []).reduce((sum, e) => sum + Number(e.amount), 0) * 100) / 100,
+    members: (trip_members || [])
+      .filter((m) => m.invite_status === 'accepted')
+      .sort((a, b) => a.joined_at.localeCompare(b.joined_at))
+      .map(({ id, display_name }) => ({ id, display_name })),
   }));
 }
 

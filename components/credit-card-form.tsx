@@ -138,7 +138,7 @@ export function CreditCardForm({ onSubmit }: CreditCardFormProps) {
           </h3>
           <p className='mt-1 text-sm text-muted-foreground'>
             Registra una compra en cuotas y se crearán automáticamente todas las cuotas futuras.
-            Luego podrás marcar manualmente cada cuota como pagada desde la pestaña "Pagar Cuota".
+            Luego podrás pagar cada cuota desde “Cuotas del mes”.
           </p>
         </div>
       </div>
@@ -160,7 +160,7 @@ export function CreditCardForm({ onSubmit }: CreditCardFormProps) {
               onValueChange={setInstallments}
               required
             >
-              <SelectTrigger>
+              <SelectTrigger id='installments'>
                 <SelectValue placeholder='Selecciona cuotas' />
               </SelectTrigger>
               <SelectContent>
@@ -178,7 +178,7 @@ export function CreditCardForm({ onSubmit }: CreditCardFormProps) {
           <div className='min-w-0 space-y-2'>
             <Label htmlFor='credit-category'>Categoría</Label>
             <Select value={category} onValueChange={setCategory} required>
-              <SelectTrigger>
+              <SelectTrigger id='credit-category'>
                 <SelectValue placeholder='Selecciona una categoría' />
               </SelectTrigger>
               <SelectContent>

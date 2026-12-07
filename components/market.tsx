@@ -20,92 +20,14 @@ import {
   Star,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useMarketQuotes } from '@/hooks/use-market-quotes';
+import {
+  HIGHLIGHTED_DOLLAR,
+  type CryptoItem,
+  type CryptoResponse,
+  type MarketQuoteType,
+} from '@/lib/investments/market-quotes';
 import { cn } from '@/lib/utils';
-
-interface DolarData {
-  casa: string;
-  nombre: string;
-  compra: number;
-  venta: number;
-  fechaActualizacion: string;
-}
-
-interface CedearData {
-  ticker: string;
-  price_ars?: number;
-  change_ars?: number;
-  price_usd?: number;
-  change_usd?: number;
-  ratio?: number;
-}
-
-interface BonoData {
-  ticker: string;
-  name?: string;
-  price_ars?: number;
-  change_ars?: number;
-  price_usd?: number;
-  change_usd?: number;
-  ratio?: number;
-}
-
-interface AccionData {
-  ticker: string;
-  price_ars: number;
-  change_ars: number;
-  price_usd?: number;
-  change_usd?: number;
-}
-
-interface RawStockData {
-  symbol: string;
-  c: number;
-  pct_change: number;
-}
-
-interface CryptoItem {
-  instrumentId: number;
-  name: string;
-  displayName: string;
-  iconUrl: string;
-  slug: string;
-  price: number;
-  precision: number;
-  aboveDollarPrecision: number;
-  deltaPercent: number;
-  sellCurrencyId: number;
-}
-
-interface CryptoMarketData {
-  priceData: {
-    price: number;
-    officialClosingPrice: number;
-    delta: number;
-    deltaPercent: number;
-  };
-  priceHistory: {
-    priceDeltas: Record<string, { delta: number; deltaPercent: number }>;
-  };
-  financialData: {
-    cryptoMarketCapitalization: number;
-    cryptoVolume24Hours: number;
-  };
-}
-
-interface CryptoResponse {
-  instrumentId: number;
-  displayName: string;
-  name: string;
-  iconUrl: string;
-  marketData: CryptoMarketData;
-  popular: CryptoItem[];
-  trending: CryptoItem[];
-  dailyRaisers: CryptoItem[];
-  dailyFallers: CryptoItem[];
-}
-
-// Dollar quote highlighted in the quotes grid (MEP, as in the Stitch mockup).
-const HIGHLIGHTED_DOLAR = 'bolsa';
 
 /** Percent change with a trend icon: success for gains, destructive for losses. */
 function ChangeValue({ value, className }: { value: number; className?: string }) {
@@ -233,171 +155,30 @@ function CryptoRow({
 }
 
 export function Market() {
-  const [activeTab, setActiveTab] = useState('dolar');
-  const [dolarData, setDolarData] = useState<DolarData[]>([]);
-  const [cedearData, setCedearData] = useState<CedearData[]>([]);
-  const [bonoData, setBonoData] = useState<BonoData[]>([]);
-  const [accionData, setAccionData] = useState<AccionData[]>([]);
-  const [cryptoData, setCryptoData] = useState<CryptoResponse | null>(null);
+  const [activeTab, setActiveTab] = useState<MarketQuoteType>('dolar');
+  const {
+    dolar: dolarData,
+    cedears: cedearData,
+    bonos: bonoData,
+    acciones: accionData,
+    crypto: cryptoData,
+    loading,
+    fetchQuotes,
+  } = useMarketQuotes();
   const [selectedCryptoDetail, setSelectedCryptoDetail] = useState<CryptoResponse | null>(null);
   const [loadingCryptoDetail, setLoadingCryptoDetail] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [dolarCCL, setDolarCCL] = useState<number>(1500);
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const { toast } = useToast();
 
-  const fetchData = async (type: string) => {
-    setLoading(true);
-    try {
-      console.log(`Fetching ${type} data...`);
-
-      let dolarCCLValue = dolarCCL;
-      if (type === 'cedears' || type === 'bonos') {
-        try {
-          const dolarResponse = await fetch('/api/market?type=dolar');
-          if (dolarResponse.ok) {
-            const dolarData = await dolarResponse.json();
-            const ccl = dolarData.find((d: DolarData) => d.casa === 'contadoconliqui');
-            if (ccl) {
-              dolarCCLValue = ccl.venta;
-              setDolarCCL(dolarCCLValue);
-              console.log(`Using dolar CCL: ${dolarCCLValue}`);
-            }
-          }
-        } catch (error) {
-          console.error('Error fetching dolar CCL:', error);
-        }
-      }
-
-      const response = await fetch(`/api/market?type=${type}`);
-      console.log(`Response status:`, response.status);
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        console.error('API Error:', errorData);
-        throw new Error(errorData.error || 'Error fetching data');
-      }
-
-      const data = await response.json();
-      console.log(`Data received for ${type}:`, data);
-
-      if (Array.isArray(data) && data.length > 0) {
-        console.log(`First ${type} item structure:`, data[0]);
-        console.log(`${type} property keys:`, Object.keys(data[0]));
-      }
-
-      switch (type) {
-        case 'dolar':
-          setDolarData(Array.isArray(data) ? data : []);
-          break;
-        case 'cedears':
-          const mappedCedears = Array.isArray(data) ? data.map((item: Record<string, number | string>) => ({
-            ticker: item.symbol as string,
-            price_ars: item.c as number,
-            change_ars: item.pct_change as number,
-            price_usd: undefined,
-            change_usd: undefined,
-            ratio: undefined,
-          })) : [];
-          console.log(`Mapped ${mappedCedears.length} CEDEARs. First item:`, mappedCedears[0]);
-          setCedearData(mappedCedears);
-          break;
-        case 'bonos':
-          const mappedBonos = Array.isArray(data) ? data.map((item: Record<string, number | string>) => ({
-            ticker: item.symbol as string,
-            name: item.name as string,
-            price_ars: item.c as number,
-            change_ars: item.pct_change as number,
-            price_usd: undefined,
-            change_usd: undefined,
-            ratio: undefined,
-          })) : [];
-          console.log(`Mapped ${mappedBonos.length} Bonos. First item:`, mappedBonos[0]);
-          setBonoData(mappedBonos);
-          break;
-        case 'acciones':
-          const rawStocks: RawStockData[] = Array.isArray(data) ? data : [];
-          const allSymbols = new Set(rawStocks.map(s => s.symbol));
-          const stockMap = new Map<string, AccionData>();
-
-          for (const stock of rawStocks) {
-            const symbol = stock.symbol;
-
-            if (symbol.includes('.')) continue;
-
-            if (symbol.endsWith('D')) {
-              const baseSymbol = symbol.slice(0, -1);
-              if (allSymbols.has(baseSymbol)) continue;
-
-              stockMap.set(symbol, {
-                ticker: symbol,
-                price_ars: 0,
-                change_ars: 0,
-                price_usd: stock.c,
-                change_usd: stock.pct_change,
-              });
-              continue;
-            }
-
-            stockMap.set(symbol, {
-              ticker: symbol,
-              price_ars: stock.c,
-              change_ars: stock.pct_change,
-              price_usd: undefined,
-              change_usd: undefined,
-            });
-          }
-
-          for (const stock of rawStocks) {
-            const symbol = stock.symbol;
-            if (symbol.endsWith('D') && !symbol.includes('.')) {
-              const baseSymbol = symbol.slice(0, -1);
-              const existingStock = stockMap.get(baseSymbol);
-              if (existingStock) {
-                existingStock.price_usd = stock.c;
-                existingStock.change_usd = stock.pct_change;
-              }
-            }
-            if (symbol.includes('.D')) {
-              const baseSymbol = symbol.replace('.D', '');
-              const existingStock = stockMap.get(baseSymbol);
-              if (existingStock) {
-                existingStock.price_usd = stock.c;
-                existingStock.change_usd = stock.pct_change;
-              }
-            }
-          }
-
-          const mappedAcciones = Array.from(stockMap.values())
-            .sort((a, b) => a.ticker.localeCompare(b.ticker));
-          console.log(`Mapped ${mappedAcciones.length} Acciones. First item:`, mappedAcciones[0]);
-          setAccionData(mappedAcciones);
-          break;
-        case 'crypto':
-          setCryptoData(data as CryptoResponse);
-          setSelectedCryptoDetail(data as CryptoResponse);
-          break;
-      }
-
-      console.log(`Successfully loaded ${type} data`);
-    } catch (error) {
-      console.error(`Error fetching ${type}:`, error);
-      toast({
-        title: 'Error',
-        description: `No se pudo obtener la información de ${type}: ${error instanceof Error ? error.message : 'Error desconocido'}`,
-        variant: 'destructive',
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    if (activeTab) {
-      fetchData(activeTab);
-    }
-  }, [activeTab]);
+    fetchQuotes(activeTab);
+  }, [activeTab, fetchQuotes]);
+
+  // Every crypto refresh shows the main instrument again, as before.
+  useEffect(() => {
+    if (cryptoData) setSelectedCryptoDetail(cryptoData);
+  }, [cryptoData]);
 
   const fetchCryptoDetail = async (instrumentId: number) => {
     setLoadingCryptoDetail(true);
@@ -449,7 +230,7 @@ export function Market() {
               </CardDescription>
             </div>
             <Button
-              onClick={() => fetchData(activeTab)}
+              onClick={() => fetchQuotes(activeTab)}
               variant='outline'
               disabled={loading}
               aria-label='Actualizar datos del mercado'
@@ -463,7 +244,7 @@ export function Market() {
           </div>
         </CardHeader>
         <CardContent>
-          <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as MarketQuoteType)}>
             <TabsList className='flex w-full justify-start overflow-x-auto scrollbar-none [&>button]:w-auto [&>button]:flex-1 [&>button]:shrink-0'>
               <TabsTrigger value='dolar'>Dólar</TabsTrigger>
               <TabsTrigger value='cedears'>CEDEARs</TabsTrigger>
@@ -475,7 +256,7 @@ export function Market() {
             <TabsContent value='dolar' className='space-y-4'>
               <div className='grid grid-cols-2 gap-3 lg:grid-cols-3'>
                 {dolarData.map((dolar) => {
-                  const highlighted = dolar.casa === HIGHLIGHTED_DOLAR;
+                  const highlighted = dolar.casa === HIGHLIGHTED_DOLLAR;
                   return (
                     <div
                       key={dolar.casa}

@@ -27,6 +27,20 @@ interface InvestmentLiquidateFormProps {
   investments: Investment[];
   onLiquidate: (investmentId: string, actualReturn: number) => void;
   onCurrencySale: (investmentId: string, unitsSold: number, sellExchangeRate: number) => void;
+  /** Active investment selected when the form opens, e.g. from a holding's detail. */
+  initialInvestmentId?: string;
+}
+
+/** Proceeds default to the currency the investment is held in. */
+function receivedFor(investment: Investment | undefined, baseCurrency: string): MoneyInputState {
+  return {
+    ...emptyMoneyInput(),
+    currency: investment && investment.currency !== baseCurrency ? investment.currency : null,
+  };
+}
+
+function sellRateSourceFor(investment: Investment | undefined): RateSource {
+  return investment && isSupportedCurrency(investment.currency) ? 'auto' : 'manual';
 }
 
 const investmentTypeLabels: Record<string, string> = {
@@ -42,18 +56,31 @@ const investmentTypeLabels: Record<string, string> = {
   compra_divisas: 'Compra de Divisas',
 };
 
-export function InvestmentLiquidateForm({ investments, onLiquidate, onCurrencySale }: InvestmentLiquidateFormProps) {
-  const [selectedInvestment, setSelectedInvestment] = useState('');
-  // For regular investments: total amount received (any currency, converted to the base)
-  const [received, setReceived] = useState<MoneyInputState>(emptyMoneyInput());
+export function InvestmentLiquidateForm({
+  investments,
+  onLiquidate,
+  onCurrencySale,
+  initialInvestmentId,
+}: InvestmentLiquidateFormProps) {
   const { baseCurrency, format: formatCurrency } = useCurrency();
-  const [sellRateSource, setSellRateSource] = useState<RateSource>('auto');
+  const activeInvestments = investments.filter((inv) => !inv.is_liquidated);
+  // Read once on mount: the preselected investment initialises the selection like choosing it.
+  const initialInvestment = initialInvestmentId
+    ? activeInvestments.find((inv) => inv.id === initialInvestmentId)
+    : undefined;
+
+  const [selectedInvestment, setSelectedInvestment] = useState(initialInvestment?.id ?? '');
+  // For regular investments: total amount received (any currency, converted to the base)
+  const [received, setReceived] = useState<MoneyInputState>(() =>
+    initialInvestment ? receivedFor(initialInvestment, baseCurrency) : emptyMoneyInput()
+  );
+  const [sellRateSource, setSellRateSource] = useState<RateSource>(() =>
+    initialInvestment ? sellRateSourceFor(initialInvestment) : 'auto'
+  );
   const today = format(new Date(), 'yyyy-MM-dd');
   // For currency investments
   const [unitsToSell, setUnitsToSell] = useState('');
   const [sellExchangeRate, setSellExchangeRate] = useState('');
-
-  const activeInvestments = investments.filter((inv) => !inv.is_liquidated);
 
   const selectedInvestmentData = activeInvestments.find(
     (inv) => inv.id === selectedInvestment
@@ -127,7 +154,7 @@ export function InvestmentLiquidateForm({ investments, onLiquidate, onCurrencySa
           No hay inversiones activas
         </h3>
         <p className='text-sm text-muted-foreground'>
-          Crea una inversión desde la pestaña &quot;Nueva Inversión&quot;
+          Creá una inversión desde la pestaña &quot;Nueva&quot;
         </p>
       </div>
     );
@@ -135,15 +162,6 @@ export function InvestmentLiquidateForm({ investments, onLiquidate, onCurrencySa
 
   return (
     <div className='space-y-6'>
-      <div className='rounded-md bg-muted p-4'>
-        <div className='text-title text-foreground'>
-          Liquidar Inversión
-        </div>
-        <p className='mt-1 text-sm text-muted-foreground'>
-          Al liquidar, se registrará solo la diferencia: ganancia como ingreso o pérdida como gasto
-        </p>
-      </div>
-
       <div className='grid gap-6 lg:grid-cols-2 lg:items-start'>
         {/* Left column: choose the investment and review it */}
         <div className='min-w-0 space-y-4'>
@@ -154,14 +172,10 @@ export function InvestmentLiquidateForm({ investments, onLiquidate, onCurrencySa
               onValueChange={(value) => {
                 setSelectedInvestment(value);
                 const chosen = activeInvestments.find((inv) => inv.id === value);
-                // Proceeds default to the currency the investment is held in.
-                setReceived({
-                  ...emptyMoneyInput(),
-                  currency: chosen && chosen.currency !== baseCurrency ? chosen.currency : null,
-                });
+                setReceived(receivedFor(chosen, baseCurrency));
                 setUnitsToSell('');
                 setSellExchangeRate('');
-                setSellRateSource(chosen && isSupportedCurrency(chosen.currency) ? 'auto' : 'manual');
+                setSellRateSource(sellRateSourceFor(chosen));
               }}
             >
               <SelectTrigger id='investment-select'>

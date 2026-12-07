@@ -58,6 +58,8 @@ interface AgentContextType {
   setOnActionCompleted: (callback: () => void) => void;
   onScanComplete: (data: ScanCompleteData) => void;
   onScanCancel: () => void;
+  /** Opens the drawer on the receipt scanner (Inicio "Escanear ticket", sheet camera button). */
+  openReceiptScanner: () => void;
 }
 
 const AgentContext = createContext<AgentContextType | null>(null);
@@ -482,6 +484,15 @@ export function AgentProvider({ children }: AgentProviderProps) {
     setStatus('idle');
   }, [addMessage]);
 
+  // Same scanner the agent opens for a SCAN_RECEIPT intent; the result is confirmed in the drawer.
+  const openReceiptScanner = useCallback(() => {
+    setIsOpen(true);
+    addMessage('assistant', 'Abriendo el scanner de tickets...');
+    speakIfEnabled('Abriendo el scanner de tickets');
+    setScannerActive(true);
+    setStatus('scanning');
+  }, [addMessage, speakIfEnabled]);
+
   const toggleDrawer = useCallback(() => {
     setIsOpen(prev => !prev);
   }, []);
@@ -529,10 +540,11 @@ export function AgentProvider({ children }: AgentProviderProps) {
     setOnActionCompleted,
     onScanComplete,
     onScanCancel,
+    openReceiptScanner,
   }), [
     isOpen, status, messages, pendingPayload, pendingImagePreview, voiceEnabled, isSpeaking, scannerActive,
     sendTranscription, confirmAction, cancelAction, selectCreditPurchaseCard, toggleDrawer, toggleVoice,
-    setOnActionCompleted, onScanComplete, onScanCancel,
+    setOnActionCompleted, onScanComplete, onScanCancel, openReceiptScanner,
   ]);
 
   return <AgentContext.Provider value={value}>{children}</AgentContext.Provider>;

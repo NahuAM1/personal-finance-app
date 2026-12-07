@@ -60,9 +60,18 @@ interface CreditCardOverviewNewProps {
   onDelete: (purchaseId: string) => void;
   onUpdate: (purchaseId: string, updates: Partial<CreditPurchaseData>) => void;
   onPushForward: (purchaseId: string) => void;
+  /** Pays one unpaid installment from the installment detail (the caller confirms it). */
+  onPayInstallment?: (installmentId: string) => void;
 }
 
-export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpdate, onPushForward }: CreditCardOverviewNewProps) {
+export function CreditCardOverviewNew({
+  purchases,
+  installments,
+  onDelete,
+  onUpdate,
+  onPushForward,
+  onPayInstallment,
+}: CreditCardOverviewNewProps) {
   const { format: formatCurrency } = useCurrency();
   const { cards } = useLiveCards();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -356,6 +365,17 @@ export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpd
                     ✓ {format(new Date(installment.paid_date), 'dd/MM/yy')}
                   </span>
                 )}
+                {!installment.paid && onPayInstallment && (
+                  <Button
+                    variant='secondary'
+                    size='sm'
+                    onClick={() => onPayInstallment(installment.id)}
+                    aria-label={`Pagar cuota ${installment.installment_number} de ${data.purchase.description}`}
+                    className='h-9 px-3 text-label'
+                  >
+                    Pagar
+                  </Button>
+                )}
               </div>
             </div>
           );
@@ -384,14 +404,7 @@ export function CreditCardOverviewNew({ purchases, installments, onDelete, onUpd
 
   return (
     <div className='space-y-4'>
-      <section className='space-y-3'>
-        <div>
-          <h2 className='text-headline-sm text-foreground'>Compras con Tarjeta de Crédito</h2>
-          <p className='text-sm text-muted-foreground'>
-            Visualiza el progreso de todas tus compras en cuotas
-          </p>
-        </div>
-
+      <section aria-label='Resumen de compras con tarjeta' className='space-y-3'>
         <div className='grid grid-cols-2 gap-3 lg:grid-cols-3'>
           <Card className='col-span-2 min-w-0 p-4 lg:col-span-1'>
             <p className='text-label text-muted-foreground'>
