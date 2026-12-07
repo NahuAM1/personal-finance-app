@@ -188,7 +188,7 @@ export function ServiceForm({ initialData, onSubmit, onCancel }: ServiceFormProp
         />
       </div>
 
-      <div className='flex items-center gap-3'>
+      <div className='flex min-h-11 items-center gap-3'>
         <Switch
           id='service-active'
           checked={form.is_active}

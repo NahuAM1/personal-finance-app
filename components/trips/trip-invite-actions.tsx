@@ -22,10 +22,10 @@ export function TripInviteActions({ notification, onAnswered }: TripInviteAction
   if (!memberId) return null;
 
   if (status === 'accepted') {
-    return <p className='text-xs font-medium text-emerald-700 dark:text-emerald-300'>Aceptaste la invitación</p>;
+    return <p className='text-label text-success'>Aceptaste la invitación</p>;
   }
   if (status === 'declined') {
-    return <p className='text-xs font-medium text-muted-foreground'>Rechazaste la invitación</p>;
+    return <p className='text-label text-muted-foreground'>Rechazaste la invitación</p>;
   }
 
   const answer = async (action: 'accept' | 'decline'): Promise<void> => {
@@ -65,28 +65,26 @@ export function TripInviteActions({ notification, onAnswered }: TripInviteAction
     <div className='flex flex-wrap gap-2'>
       <Button
         size='sm'
-        className='h-8 bg-emerald-600 hover:bg-emerald-700 text-white'
         disabled={busy !== null}
         onClick={(e) => { e.stopPropagation(); answer('accept'); }}
       >
         {busy === 'accept' ? (
-          <Loader2 className='h-3.5 w-3.5 mr-1 animate-spin' aria-hidden='true' />
+          <Loader2 className='h-3.5 w-3.5 animate-spin' aria-hidden='true' />
         ) : (
-          <Check className='h-3.5 w-3.5 mr-1' aria-hidden='true' />
+          <Check className='h-3.5 w-3.5' aria-hidden='true' />
         )}
         Aceptar
       </Button>
       <Button
         size='sm'
         variant='outline'
-        className='h-8'
         disabled={busy !== null}
         onClick={(e) => { e.stopPropagation(); answer('decline'); }}
       >
         {busy === 'decline' ? (
-          <Loader2 className='h-3.5 w-3.5 mr-1 animate-spin' aria-hidden='true' />
+          <Loader2 className='h-3.5 w-3.5 animate-spin' aria-hidden='true' />
         ) : (
-          <X className='h-3.5 w-3.5 mr-1' aria-hidden='true' />
+          <X className='h-3.5 w-3.5' aria-hidden='true' />
         )}
         Rechazar
       </Button>

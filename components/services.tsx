@@ -135,6 +135,17 @@ function ServiceCard({ item, onPay, onEdit, onDelete }: ServiceCardProps): React
   const isInactive = !service.is_active;
 
   const formattedDueDate = format(parseISO(dueDate), "d 'de' MMM", { locale: es });
+  // Presentation only: a pending service whose due date already passed this period reads as overdue.
+  const isOverdue = isPending && !isInactive && dueDate < format(new Date(), 'yyyy-MM-dd');
+
+  // Leading icon circle mirrors the payment status.
+  const iconTone = isInactive
+    ? 'bg-muted text-muted-foreground'
+    : isOverdue
+      ? 'bg-error-container text-error-on-container'
+      : isPending
+        ? 'bg-warning-container text-warning-on-container'
+        : 'bg-brand-soft text-primary';
 
   const handleDelete = async (): Promise<void> => {
     setDeleting(true);
@@ -147,42 +158,42 @@ function ServiceCard({ item, onPay, onEdit, onDelete }: ServiceCardProps): React
 
   return (
     <>
-      <Card
-        className={cn(
-          'min-w-0 hover:shadow-lg transition-all duration-300',
-          isInactive && 'opacity-60'
-        )}
-      >
+      <Card className={cn('min-w-0', isInactive && 'opacity-60')}>
         <CardHeader className='pb-3'>
           <div className='flex items-start justify-between gap-2'>
-            <div className='flex items-center gap-3 min-w-0'>
-              <div className='p-2 bg-gradient-to-br from-blue-100 to-indigo-100 dark:from-blue-900 dark:to-indigo-900 rounded-xl shrink-0'>
-                <Receipt className='h-5 w-5 text-blue-600 dark:text-blue-400' aria-hidden='true' />
-              </div>
+            <div className='flex min-w-0 items-center gap-3'>
+              <span
+                className={cn(
+                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
+                  iconTone
+                )}
+              >
+                <Receipt className='h-5 w-5' aria-hidden='true' />
+              </span>
               <div className='min-w-0'>
-                <CardTitle className='text-base truncate'>{service.name}</CardTitle>
-                <div className='flex items-center gap-1.5 mt-0.5'>
+                <CardTitle className='truncate text-title-sm'>{service.name}</CardTitle>
+                <div className='mt-0.5 flex items-center gap-1.5'>
                   {isManual ? (
-                    <Hand className='h-3 w-3 text-gray-400' aria-hidden='true' />
+                    <Hand className='h-3 w-3 text-muted-foreground' aria-hidden='true' />
                   ) : (
-                    <Zap className='h-3 w-3 text-amber-500' aria-hidden='true' />
+                    <Zap className='h-3 w-3 text-primary' aria-hidden='true' />
                   )}
-                  <span className='text-xs text-gray-500 dark:text-gray-400'>
+                  <span className='text-label text-muted-foreground'>
                     {isManual ? 'Manual' : 'Automático'}
                   </span>
                 </div>
               </div>
             </div>
-            <div className='flex items-center gap-1 shrink-0'>
+            <div className='flex shrink-0 items-center gap-1'>
               {isInactive ? (
                 <Badge variant='secondary'>Inactivo</Badge>
               ) : isPending ? (
-                <Badge variant='secondary' className='flex items-center gap-1'>
+                <Badge variant={isOverdue ? 'destructive' : 'warning'}>
                   <Clock className='h-3 w-3' aria-hidden='true' />
                   Pendiente
                 </Badge>
               ) : (
-                <Badge className='flex items-center gap-1 bg-emerald-500 hover:bg-emerald-600'>
+                <Badge variant='success'>
                   <CheckCircle2 className='h-3 w-3' aria-hidden='true' />
                   Pagado
                 </Badge>
@@ -192,34 +203,33 @@ function ServiceCard({ item, onPay, onEdit, onDelete }: ServiceCardProps): React
         </CardHeader>
 
         <CardContent className='space-y-3'>
-          <div className='flex items-center justify-between'>
-            <span className='text-sm text-gray-500 dark:text-gray-400'>Monto</span>
-            <span className='text-lg font-semibold tabular-nums text-right'>
+          <div className='flex items-center justify-between gap-2'>
+            <span className='text-label text-muted-foreground'>Monto</span>
+            <span className='text-right text-title tabular-nums text-foreground'>
               {formatCurrency(service.amount)}
               <OriginalAmount originalAmount={service.original_amount} currency={service.currency} className='text-right' />
             </span>
           </div>
 
-          <div className='flex items-center justify-between gap-2 text-sm'>
-            <span className='text-gray-500 dark:text-gray-400 flex items-center gap-1 shrink-0'>
+          <div className='flex items-center justify-between gap-2'>
+            <span className='flex shrink-0 items-center gap-1 text-label text-muted-foreground'>
               <Calendar className='h-3.5 w-3.5' aria-hidden='true' />
               Vence
             </span>
-            <span className='font-medium text-right'>
+            <span className='min-w-0 text-right text-title-sm text-foreground'>
               Día {service.due_day} ({formattedDueDate})
             </span>
           </div>
 
           {service.notes && (
-            <p className='text-xs text-gray-500 dark:text-gray-400 italic truncate'>
+            <p className='truncate text-label italic text-muted-foreground'>
               {service.notes}
             </p>
           )}
 
-          <div className='flex gap-2 pt-2 border-t border-gray-100 dark:border-gray-800'>
+          <div className='flex items-center gap-2 border-t pt-3'>
             {isManual && isPending && !isInactive && (
               <Button
-                size='sm'
                 className='flex-1'
                 onClick={() => setPayOpen(true)}
               >
@@ -228,8 +238,8 @@ function ServiceCard({ item, onPay, onEdit, onDelete }: ServiceCardProps): React
             )}
             <Button
               variant='ghost'
-              size='sm'
-              className='px-2'
+              size='icon'
+              className={cn(!(isManual && isPending && !isInactive) && 'ml-auto')}
               onClick={() => onEdit(service)}
               aria-label={`Editar ${service.name}`}
             >
@@ -237,8 +247,8 @@ function ServiceCard({ item, onPay, onEdit, onDelete }: ServiceCardProps): React
             </Button>
             <Button
               variant='ghost'
-              size='sm'
-              className='px-2 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30'
+              size='icon'
+              className='text-destructive hover:bg-error-container hover:text-error-on-container'
               onClick={handleDelete}
               disabled={deleting}
               aria-label={`Eliminar ${service.name}`}
@@ -317,7 +327,7 @@ export function Services(): React.JSX.Element {
   if (loading) {
     return (
       <div className='flex items-center justify-center py-16'>
-        <div className='text-gray-500 dark:text-gray-400'>Cargando servicios...</div>
+        <div className='text-muted-foreground'>Cargando servicios...</div>
       </div>
     );
   }
@@ -325,49 +335,49 @@ export function Services(): React.JSX.Element {
   return (
     <div className='space-y-6'>
       {/* Header */}
-      <div className='flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center'>
+      <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
         <div className='min-w-0'>
-          <h2 className='text-2xl font-bold'>Servicios</h2>
-          <p className='text-gray-600 dark:text-gray-400'>
+          <h2 className='text-headline text-foreground'>Servicios</h2>
+          <p className='text-muted-foreground'>
             Gestioná tus servicios y suscripciones recurrentes
           </p>
         </div>
         <Button onClick={openCreate} className='w-full sm:w-auto'>
-          <PlusCircle className='h-4 w-4 mr-2' aria-hidden='true' />
+          <PlusCircle className='h-4 w-4' aria-hidden='true' />
           Nuevo Servicio
         </Button>
       </div>
 
       {/* Summary card */}
       {activeItems.length > 0 && (
-        <Card className='bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-blue-950/30 dark:to-indigo-950/30 border-blue-200 dark:border-blue-800'>
-          <CardHeader>
-            <CardTitle className='flex items-center gap-2'>
-              <div className='p-2 bg-blue-100 dark:bg-blue-900 rounded-lg'>
-                <Receipt className='h-5 w-5 text-blue-600 dark:text-blue-400' aria-hidden='true' />
-              </div>
+        <Card>
+          <CardHeader className='pb-3'>
+            <CardTitle className='flex items-center gap-3'>
+              <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary'>
+                <Receipt className='h-5 w-5' aria-hidden='true' />
+              </span>
               Resumen del mes
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className='grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4'>
-              <div className='col-span-2 md:col-span-1 min-w-0 text-center p-3 md:p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                <div className='text-xl md:text-2xl font-bold text-blue-600 dark:text-blue-400 tabular-nums break-words'>
+              <div className='col-span-2 min-w-0 md:col-span-1'>
+                <div className='text-label text-muted-foreground'>Total mensual</div>
+                <div className='break-words text-display-mobile text-foreground tabular-nums'>
                   {formatCurrency(totalMonthly)}
                 </div>
-                <div className='text-sm text-gray-600 dark:text-gray-400'>Total mensual</div>
               </div>
-              <div className='min-w-0 text-center p-3 md:p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                <div className='text-xl md:text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums'>
+              <div className='min-w-0 border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0'>
+                <div className='text-label text-muted-foreground'>Pagados este mes</div>
+                <div className='text-headline text-success tabular-nums'>
                   {paidCount}
                 </div>
-                <div className='text-xs md:text-sm text-gray-600 dark:text-gray-400'>Pagados este mes</div>
               </div>
-              <div className='min-w-0 text-center p-3 md:p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                <div className='text-xl md:text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums'>
+              <div className='min-w-0 border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0'>
+                <div className='text-label text-muted-foreground'>Pendientes</div>
+                <div className='text-headline text-warning tabular-nums'>
                   {pendingCount}
                 </div>
-                <div className='text-xs md:text-sm text-gray-600 dark:text-gray-400'>Pendientes</div>
               </div>
             </div>
           </CardContent>
@@ -377,17 +387,19 @@ export function Services(): React.JSX.Element {
       {/* Service grid */}
       {servicesWithStatus.length === 0 ? (
         <Card>
-          <CardContent className='text-center py-12'>
-            <Receipt className='h-16 w-16 text-gray-400 mx-auto mb-4' aria-hidden='true' />
-            <h3 className='text-xl font-medium text-gray-900 dark:text-gray-100 mb-2'>
+          <CardContent className='py-12 text-center sm:py-12'>
+            <div className='mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted'>
+              <Receipt className='h-8 w-8 text-muted-foreground' aria-hidden='true' />
+            </div>
+            <h3 className='mb-2 text-title text-foreground'>
               No tenés servicios registrados
             </h3>
-            <p className='text-gray-600 dark:text-gray-400 mb-6 max-w-md mx-auto'>
+            <p className='mx-auto mb-6 max-w-md text-muted-foreground'>
               Agregá tus servicios recurrentes como internet, luz, gas o suscripciones
               para llevar el control de tus pagos mensuales
             </p>
             <Button size='lg' onClick={openCreate}>
-              <PlusCircle className='h-5 w-5 mr-2' aria-hidden='true' />
+              <PlusCircle className='h-5 w-5' aria-hidden='true' />
               Crear primer servicio
             </Button>
           </CardContent>
@@ -395,7 +407,7 @@ export function Services(): React.JSX.Element {
       ) : (
         <>
           {activeItems.length > 0 && (
-            <div className='grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 lg:grid-cols-3'>
+            <div className='grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4'>
               {activeItems.map((item) => (
                 <ServiceCard
                   key={item.service.id}
@@ -411,10 +423,10 @@ export function Services(): React.JSX.Element {
           {/* Inactive services */}
           {inactiveItems.length > 0 && (
             <div className='space-y-3'>
-              <h3 className='text-sm font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide'>
+              <h3 className='text-label uppercase tracking-wide text-muted-foreground'>
                 Servicios inactivos
               </h3>
-              <div className='grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 lg:grid-cols-3'>
+              <div className='grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4'>
                 {inactiveItems.map((item) => (
                   <ServiceCard
                     key={item.service.id}
@@ -434,32 +446,34 @@ export function Services(): React.JSX.Element {
       {upcomingItems.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className='flex items-center gap-2 text-base'>
-              <Calendar className='h-4 w-4 text-amber-500' aria-hidden='true' />
+            <CardTitle className='flex items-center gap-2'>
+              <Calendar className='h-4 w-4 text-warning' aria-hidden='true' />
               Próximos vencimientos
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ul className='divide-y divide-gray-100 dark:divide-gray-800'>
+            <ul className='divide-y'>
               {upcomingItems.map((item) => (
                 <li
                   key={item.service.id}
-                  className='flex items-center justify-between gap-3 py-2.5'
+                  className='flex min-h-14 items-center justify-between gap-3 py-3'
                 >
-                  <div className='flex items-center gap-2 min-w-0'>
-                    {item.service.mode === 'automatic' ? (
-                      <Zap className='h-3.5 w-3.5 shrink-0 text-amber-500' aria-hidden='true' />
-                    ) : (
-                      <Hand className='h-3.5 w-3.5 shrink-0 text-gray-400' aria-hidden='true' />
-                    )}
-                    <span className='text-sm font-medium truncate'>{item.service.name}</span>
+                  <div className='flex min-w-0 items-center gap-3'>
+                    <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted'>
+                      {item.service.mode === 'automatic' ? (
+                        <Zap className='h-4 w-4 text-primary' aria-hidden='true' />
+                      ) : (
+                        <Hand className='h-4 w-4 text-muted-foreground' aria-hidden='true' />
+                      )}
+                    </span>
+                    <span className='truncate text-title-sm text-foreground'>{item.service.name}</span>
                   </div>
-                  <div className='flex items-center gap-3 shrink-0'>
-                    <span className='text-sm tabular-nums text-gray-600 dark:text-gray-400 text-right'>
+                  <div className='flex shrink-0 items-center gap-3'>
+                    <span className='text-right text-title-sm tabular-nums text-foreground'>
                       {formatCurrency(item.service.amount)}
                       <OriginalAmount originalAmount={item.service.original_amount} currency={item.service.currency} className='text-right' />
                     </span>
-                    <span className='text-xs text-amber-600 dark:text-amber-400 font-medium'>
+                    <span className='text-label text-warning'>
                       {format(parseISO(item.dueDate), "d MMM", { locale: es })}
                     </span>
                   </div>

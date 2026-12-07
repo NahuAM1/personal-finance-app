@@ -221,7 +221,7 @@ export function TripExpenseForm({
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className='max-w-md max-h-[90vh] overflow-y-auto'>
+      <DialogContent className='sm:max-w-md'>
         <DialogHeader>
           <DialogTitle>{expense ? 'Editar gasto' : 'Agregar gasto'}</DialogTitle>
           <DialogDescription>Registrá un gasto del viaje y elegí cómo dividirlo.</DialogDescription>
@@ -292,8 +292,8 @@ export function TripExpenseForm({
             </div>
           </div>
 
-          <div className='flex items-start gap-2 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 p-3 text-xs text-emerald-800 dark:text-emerald-200'>
-            <Info className='h-4 w-4 shrink-0 mt-0.5' aria-hidden='true' />
+          <div className='flex items-start gap-2 rounded-md bg-brand-soft p-3 text-label text-foreground'>
+            <Info className='mt-0.5 h-4 w-4 shrink-0 text-primary' aria-hidden='true' />
             <p>
               {payerIsMe
                 ? 'Como pagaste vos, también se registra como gasto (categoría "Viaje") en tus transacciones.'
@@ -322,11 +322,11 @@ export function TripExpenseForm({
                 {acceptedMembers.map((m) => (
                   <label
                     key={m.id}
-                    className='flex items-center gap-2 rounded-md border px-3 py-2 text-sm cursor-pointer min-w-0'
+                    className='flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted'
                   >
                     <input
                       type='checkbox'
-                      className='h-4 w-4 accent-emerald-600 shrink-0'
+                      className='h-4 w-4 shrink-0 accent-primary'
                       checked={participants.includes(m.id)}
                       onChange={() => toggleParticipant(m.id)}
                     />
@@ -335,7 +335,7 @@ export function TripExpenseForm({
                 ))}
               </div>
               {equalPreview !== null && (
-                <p className='text-sm text-emerald-700 dark:text-emerald-300 tabular-nums'>
+                <p className='text-sm tabular-nums text-primary'>
                   Cada persona: {formatTripMoney(equalPreview, trip.currency)}
                 </p>
               )}
@@ -349,7 +349,7 @@ export function TripExpenseForm({
               </p>
               {acceptedMembers.map((m) => (
                 <div key={m.id} className='flex items-center gap-3 min-w-0'>
-                  <span className='text-sm flex-1 min-w-0 truncate'>{m.display_name}</span>
+                  <span className='min-w-0 flex-1 truncate text-sm text-foreground'>{m.display_name}</span>
                   <NumericInput
                     min='0'
                     className='w-28 shrink-0'
@@ -358,7 +358,7 @@ export function TripExpenseForm({
                     value={inputs[m.id] ?? ''}
                     onChange={(e) => setInputs({ ...inputs, [m.id]: e.target.value })}
                   />
-                  <span className='text-xs text-muted-foreground w-8 shrink-0'>
+                  <span className='w-8 shrink-0 text-label text-muted-foreground'>
                     {splitMethod === 'percentage' ? '%' : trip.currency}
                   </span>
                 </div>
@@ -366,18 +366,17 @@ export function TripExpenseForm({
             </div>
           )}
 
-          {error && <p className='text-sm text-red-600'>{error}</p>}
+          {error && <p className='text-sm text-destructive'>{error}</p>}
 
-          <div className='flex flex-col-reverse sm:flex-row sm:justify-end gap-2'>
+          <div className='flex flex-col-reverse gap-2 sm:flex-row sm:justify-end'>
             <Button type='button' variant='outline' onClick={onClose} disabled={saving}>
               Cancelar
             </Button>
             <Button
               onClick={handleSave}
               disabled={saving}
-              className='bg-emerald-600 hover:bg-emerald-700 text-white'
             >
-              {saving && <Loader2 className='h-4 w-4 mr-2 animate-spin' aria-hidden='true' />}
+              {saving && <Loader2 className='h-4 w-4 animate-spin' aria-hidden='true' />}
               {expense ? 'Guardar cambios' : 'Agregar gasto'}
             </Button>
           </div>

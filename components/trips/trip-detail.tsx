@@ -13,7 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -136,16 +136,16 @@ export function TripDetail({
 
   return (
     <div className='space-y-4'>
-      <div className='flex flex-col sm:flex-row sm:items-start gap-3'>
-        <div className='flex items-start gap-2 min-w-0 flex-1'>
-          <Button variant='ghost' size='icon' onClick={onBack} aria-label='Volver a viajes' className='shrink-0'>
+      <div className='flex flex-col gap-3 sm:flex-row sm:items-start'>
+        <div className='flex min-w-0 flex-1 items-start gap-2'>
+          <Button variant='ghost' size='icon' onClick={onBack} aria-label='Volver a viajes' className='-ml-2 shrink-0'>
             <ArrowLeft className='h-5 w-5' />
           </Button>
-          <div className='min-w-0'>
-            <h2 className='text-xl font-bold truncate'>{trip.name}</h2>
+          <div className='min-w-0 pt-2'>
+            <h2 className='truncate text-headline text-foreground'>{trip.name}</h2>
             <div className='flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground'>
               {trip.destination && (
-                <span className='flex items-center gap-1 min-w-0'>
+                <span className='flex min-w-0 items-center gap-1'>
                   <MapPin className='h-3.5 w-3.5 shrink-0' aria-hidden='true' />
                   <span className='truncate'>{trip.destination}</span>
                 </span>
@@ -161,19 +161,18 @@ export function TripDetail({
         </div>
         <div className='flex gap-2 sm:shrink-0'>
           {isAdmin && (
-            <Button variant='outline' size='sm' onClick={() => setEditOpen(true)}>
-              <Pencil className='h-4 w-4 mr-2' />
+            <Button variant='outline' className='flex-1 sm:flex-none' onClick={() => setEditOpen(true)}>
+              <Pencil className='h-4 w-4' />
               Editar
             </Button>
           )}
           {isCreator && (
             <Button
               variant='outline'
-              size='sm'
-              className='text-red-600 hover:text-red-700'
+              className='flex-1 border-destructive/40 text-destructive hover:bg-error-container hover:text-error-on-container sm:flex-none'
               onClick={() => setConfirmDelete(true)}
             >
-              <Trash2 className='h-4 w-4 mr-2' />
+              <Trash2 className='h-4 w-4' />
               Eliminar
             </Button>
           )}
@@ -184,7 +183,7 @@ export function TripDetail({
         <InlineSpinner />
       ) : (
         <Tabs value={activeTab} onValueChange={setActiveTab} className='space-y-4'>
-          <TabsList className='grid w-full grid-cols-4 h-auto'>
+          <TabsList className='grid h-auto w-full grid-cols-4'>
             <TabsTrigger value='summary' className='flex items-center gap-1.5 px-1'>
               <PieChart className='h-4 w-4 hidden sm:block' />
               <span className='text-xs sm:text-sm'>Resumen</span>
@@ -261,7 +260,7 @@ export function TripDetail({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              className='bg-red-600 hover:bg-red-700 text-white'
+              className={buttonVariants({ variant: 'destructive' })}
               disabled={deleting}
               onClick={(e) => { e.preventDefault(); handleDelete(); }}
             >

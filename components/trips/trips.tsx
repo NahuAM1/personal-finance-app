@@ -56,18 +56,18 @@ export function Trips({ onTransactionsChanged }: TripsProps): React.JSX.Element 
         />
       ) : (
         <>
-          <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3'>
+          <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
             <div className='min-w-0'>
-              <h2 className='text-xl font-bold'>Viajes</h2>
+              <h2 className='text-headline text-foreground'>Viajes</h2>
               <p className='text-sm text-muted-foreground'>
                 Gestioná los gastos compartidos de tus viajes y quién le debe a quién.
               </p>
             </div>
             <Button
               onClick={() => setCreateOpen(true)}
-              className='bg-emerald-600 hover:bg-emerald-700 text-white sm:shrink-0'
+              className='w-full sm:w-auto sm:shrink-0'
             >
-              <PlusCircle className='h-4 w-4 mr-2' />
+              <PlusCircle className='h-4 w-4' />
               Nuevo viaje
             </Button>
           </div>
