@@ -22,10 +22,24 @@ import {
 import * as smartpocketApi from '@/lib/smartpocket-api';
 import { useAuth } from '@/contexts/auth-context';
 
+// Chart tokens resolve to the SmartPocket purple scale in light and dark mode
 const COLORS = [
-  '#8b5cf6', '#a78bfa', '#c4b5fd', '#7c3aed', '#6d28d9',
-  '#5b21b6', '#ddd6fe', '#ede9fe', '#4c1d95', '#9333ea',
+  'hsl(var(--chart-1))',
+  'hsl(var(--chart-2))',
+  'hsl(var(--chart-3))',
+  'hsl(var(--chart-4))',
+  'hsl(var(--chart-5))',
+  'hsl(var(--muted-foreground))',
 ];
+
+const TOOLTIP_CONTENT_STYLE = {
+  backgroundColor: 'hsl(var(--popover))',
+  border: '1px solid hsl(var(--border))',
+  borderRadius: 12,
+  fontSize: 12,
+};
+
+const TOOLTIP_TEXT_STYLE = { color: 'hsl(var(--popover-foreground))' };
 
 interface TicketItemWithTicket extends TicketItem {
   tickets: { ticket_date: string; store_name: string };
@@ -143,10 +157,12 @@ export function ShoppingDashboard({ tickets }: ShoppingDashboardProps) {
 
   if (tickets.length === 0) {
     return (
-      <Card className="border-purple-200 dark:border-purple-800">
-        <CardContent className="py-12 text-center">
-          <BarChart3 className="h-12 w-12 text-purple-300 dark:text-purple-700 mx-auto mb-4" aria-hidden="true" />
-          <p className="text-gray-500 dark:text-gray-400">
+      <Card>
+        <CardContent className="flex flex-col items-center py-12 text-center sm:py-12">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+            <BarChart3 className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
+          </div>
+          <p className="max-w-xs text-sm text-muted-foreground">
             Escanea tickets para ver tu dashboard de compras inteligente.
           </p>
         </CardContent>
@@ -155,46 +171,46 @@ export function ShoppingDashboard({ tickets }: ShoppingDashboardProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Summary cards */}
-      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-        <Card className="border-purple-200 dark:border-purple-800">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900 flex items-center justify-center">
-                <Receipt className="h-5 w-5 text-purple-600" aria-hidden="true" />
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Card>
+          <CardContent className="p-4 sm:p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary">
+                <Receipt className="h-5 w-5" aria-hidden="true" />
               </div>
-              <div>
-                <p className="text-sm text-gray-500">Total Tickets</p>
-                <p className="text-xl font-bold text-gray-900 dark:text-white tabular-nums">{tickets.length}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-purple-200 dark:border-purple-800">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900 flex items-center justify-center">
-                <ShoppingBag className="h-5 w-5 text-purple-600" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Productos</p>
-                <p className="text-xl font-bold text-gray-900 dark:text-white tabular-nums">{allItems.length}</p>
+              <div className="min-w-0">
+                <p className="text-label text-muted-foreground">Total Tickets</p>
+                <p className="break-words text-headline-sm text-foreground tabular-nums">{tickets.length}</p>
               </div>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-purple-200 dark:border-purple-800">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900 flex items-center justify-center">
-                <TrendingUp className="h-5 w-5 text-purple-600" aria-hidden="true" />
+        <Card>
+          <CardContent className="p-4 sm:p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary">
+                <ShoppingBag className="h-5 w-5" aria-hidden="true" />
               </div>
-              <div>
-                <p className="text-sm text-gray-500">Promedio/Ticket</p>
-                <p className="text-xl font-bold text-gray-900 dark:text-white tabular-nums">
+              <div className="min-w-0">
+                <p className="text-label text-muted-foreground">Productos</p>
+                <p className="break-words text-headline-sm text-foreground tabular-nums">{allItems.length}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4 sm:p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary">
+                <TrendingUp className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-label text-muted-foreground">Promedio/Ticket</p>
+                <p className="break-words text-headline-sm text-foreground tabular-nums">
                   ${avgTicketAmount.toLocaleString('es-AR')}
                 </p>
               </div>
@@ -202,15 +218,15 @@ export function ShoppingDashboard({ tickets }: ShoppingDashboardProps) {
           </CardContent>
         </Card>
 
-        <Card className="border-purple-200 dark:border-purple-800">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900 flex items-center justify-center">
-                <BarChart3 className="h-5 w-5 text-purple-600" aria-hidden="true" />
+        <Card>
+          <CardContent className="p-4 sm:p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary">
+                <BarChart3 className="h-5 w-5" aria-hidden="true" />
               </div>
-              <div>
-                <p className="text-sm text-gray-500">Frecuencia</p>
-                <p className="text-xl font-bold text-gray-900 dark:text-white tabular-nums">
+              <div className="min-w-0">
+                <p className="text-label text-muted-foreground">Frecuencia</p>
+                <p className="break-words text-headline-sm text-foreground tabular-nums">
                   {shoppingFrequency > 0 ? `Cada ${shoppingFrequency} días` : '-'}
                 </p>
               </div>
@@ -220,27 +236,36 @@ export function ShoppingDashboard({ tickets }: ShoppingDashboardProps) {
       </div>
 
       {/* Charts */}
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         {/* Top Stores */}
         {topStores.length > 0 && (
-          <Card className="border-purple-200 dark:border-purple-800">
+          <Card className="min-w-0">
             <CardHeader>
-              <CardTitle className="text-base">Top Tiendas</CardTitle>
+              <CardTitle>Top Tiendas</CardTitle>
               <CardDescription>Promedio de gasto por visita</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="h-80">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={topStores} layout="vertical" margin={{ left: 0, right: 20, top: 5, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis type="number" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <XAxis
+                      type="number"
+                      stroke="hsl(var(--border))"
+                      tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
+                    />
                     <YAxis
                       type="category"
                       dataKey="name"
                       width={120}
-                      tick={{ fontSize: 11 }}
+                      stroke="hsl(var(--border))"
+                      tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
                     />
                     <Tooltip
+                      cursor={{ fill: 'hsl(var(--muted))' }}
+                      contentStyle={TOOLTIP_CONTENT_STYLE}
+                      labelStyle={TOOLTIP_TEXT_STYLE}
+                      itemStyle={TOOLTIP_TEXT_STYLE}
                       formatter={(value: number) => [
                         `$${value.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`,
                         'Promedio por visita',
@@ -250,7 +275,7 @@ export function ShoppingDashboard({ tickets }: ShoppingDashboardProps) {
                         return store ? `${store.fullName} (${store.visits} visitas)` : label;
                       }}
                     />
-                    <Bar dataKey="avgSpent" fill="#8b5cf6" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="avgSpent" fill="hsl(var(--chart-1))" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -260,9 +285,9 @@ export function ShoppingDashboard({ tickets }: ShoppingDashboardProps) {
 
         {/* Category Spending */}
         {categorySpending.length > 0 && (
-          <Card className="border-purple-200 dark:border-purple-800">
+          <Card className="min-w-0">
             <CardHeader>
-              <CardTitle className="text-base">Gasto por Categoría</CardTitle>
+              <CardTitle>Gasto por Categoría</CardTitle>
               <CardDescription>Distribución de gasto en productos</CardDescription>
             </CardHeader>
             <CardContent>
@@ -283,12 +308,16 @@ export function ShoppingDashboard({ tickets }: ShoppingDashboardProps) {
                         return `${name} ${pct.toFixed(0)}%`;
                       }}
                       labelLine={false}
+                      stroke="hsl(var(--card))"
                     >
                       {categorySpending.map((_entry, index) => (
                         <Cell key={index} fill={COLORS[index % COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip
+                      contentStyle={TOOLTIP_CONTENT_STYLE}
+                      labelStyle={TOOLTIP_TEXT_STYLE}
+                      itemStyle={TOOLTIP_TEXT_STYLE}
                       formatter={(value: number) => [
                         `$${value.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`,
                         'Gasto',
@@ -313,28 +342,28 @@ export function ShoppingDashboard({ tickets }: ShoppingDashboardProps) {
         )}
 
         {/* Monthly Comparison */}
-        <Card className="border-purple-200 dark:border-purple-800 md:col-span-2">
+        <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-base">Comparativa Mensual</CardTitle>
+            <CardTitle>Comparativa Mensual</CardTitle>
             <CardDescription>Gasto del mes actual vs mismo mes del año pasado</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 gap-6">
+            <div className="grid grid-cols-2 gap-4 sm:gap-6">
               {monthlyComparison.map((item) => {
                 const isCurrentMonth = item.name === 'Este mes';
                 return (
-                  <div key={item.name} className="text-center space-y-2">
-                    <p className="text-sm text-gray-500 dark:text-gray-400">{item.name}</p>
-                    <p className="text-2xl font-bold text-gray-900 dark:text-white tabular-nums">
+                  <div key={item.name} className="min-w-0 space-y-2 text-center">
+                    <p className="text-label text-muted-foreground">{item.name}</p>
+                    <p className="break-words text-headline-sm text-foreground tabular-nums sm:text-headline">
                       ${item.total.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
                     </p>
                     {isCurrentMonth && monthlyComparison[0].total > 0 && (
                       <Badge
-                        className={`${
+                        variant={
                           item.total > monthlyComparison[0].total
-                            ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-                            : 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-                        } border-0`}
+                            ? 'destructive'
+                            : 'success'
+                        }
                       >
                         {item.total > monthlyComparison[0].total ? '+' : ''}
                         {(((item.total - monthlyComparison[0].total) / monthlyComparison[0].total) * 100).toFixed(0)}%

@@ -124,22 +124,22 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
 
   return (
     <div className="space-y-4 max-w-full overflow-hidden">
-      <Button variant="ghost" onClick={onBack} className="mb-2">
+      <Button variant="ghost" onClick={onBack} className="-ml-2 px-2 sm:px-3">
         <ArrowLeft className="h-4 w-4 mr-2" aria-hidden="true" />
         Volver a la lista
       </Button>
 
-      <div className="grid gap-4 md:grid-cols-2 min-w-0">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start">
         {/* Ticket image */}
-        <Card className="border-purple-200 dark:border-purple-800 overflow-hidden">
+        <Card className="overflow-hidden">
           <CardHeader>
-            <CardTitle className="text-lg">Imagen del Ticket</CardTitle>
+            <CardTitle className="text-headline-sm">Imagen del Ticket</CardTitle>
           </CardHeader>
-          <CardContent className="p-3 sm:p-6">
+          <CardContent>
             {imageUrl ? (
               <Dialog>
                 <DialogTrigger asChild>
-                  <div className="relative max-h-[200px] overflow-hidden rounded-lg border border-purple-100 dark:border-purple-800 cursor-pointer group">
+                  <div className="group relative max-h-[200px] cursor-pointer overflow-hidden rounded-md border bg-muted">
                     <Image
                       src={imageUrl}
                       alt={`Ticket de ${ticket.store_name}`}
@@ -147,23 +147,23 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
                       height={800}
                       className="w-full max-w-full h-auto object-contain"
                     />
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
-                      <div className="bg-white/90 dark:bg-gray-800/90 rounded-full p-2 opacity-0 group-hover:opacity-100 transition-opacity shadow-lg">
-                        <ZoomIn className="h-5 w-5 text-purple-600" aria-hidden="true" />
+                    <div className="absolute inset-0 flex items-center justify-center bg-transparent transition-colors group-hover:bg-foreground/10">
+                      <div className="rounded-full border bg-card p-2 opacity-0 transition-opacity group-hover:opacity-100">
+                        <ZoomIn className="h-5 w-5 text-primary" aria-hidden="true" />
                       </div>
                     </div>
-                    <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/50 to-transparent p-2 text-center">
-                      <span className="text-white text-xs font-medium">Toca para ampliar</span>
+                    <div className="absolute inset-x-0 bottom-0 border-t bg-card/90 p-2 text-center">
+                      <span className="text-label text-foreground">Toca para ampliar</span>
                     </div>
                   </div>
                 </DialogTrigger>
-                <DialogContent className="max-w-[95vw] max-h-[90vh] p-2 sm:p-4 border-purple-200 dark:border-purple-800 bg-white dark:bg-gray-900">
+                <DialogContent className="max-w-[95vw] max-h-[90vh] p-2 sm:p-4">
                   <DialogHeader>
-                    <DialogTitle className="text-sm text-purple-700 dark:text-purple-300">
+                    <DialogTitle className="text-sm text-primary">
                       Ticket de {ticket.store_name}
                     </DialogTitle>
                   </DialogHeader>
-                  <div className="overflow-auto max-h-[80vh] rounded-lg">
+                  <div className="max-h-[80vh] overflow-auto rounded-md">
                     <Image
                       src={imageUrl}
                       alt={`Ticket de ${ticket.store_name}`}
@@ -175,8 +175,8 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
                 </DialogContent>
               </Dialog>
             ) : (
-              <div className="flex items-center justify-center h-64 bg-purple-50 dark:bg-purple-900/20 rounded-lg">
-                <p className="text-gray-500">Cargando imagen\u2026</p>
+              <div className="flex h-64 items-center justify-center rounded-md bg-muted">
+                <p className="text-sm text-muted-foreground">Cargando imagen\u2026</p>
               </div>
             )}
           </CardContent>
@@ -184,18 +184,18 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
 
         {/* Ticket details */}
         <div className="space-y-4 min-w-0">
-          <Card className="border-purple-200 dark:border-purple-800 overflow-hidden">
+          <Card className="overflow-hidden">
             <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Store className="h-5 w-5 text-purple-600" aria-hidden="true" />
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="flex min-w-0 items-center gap-2 break-words text-headline-sm">
+                  <Store className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
                   {ticket.store_name}
                 </CardTitle>
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="icon"
                   aria-label="Eliminar ticket"
-                  className="text-red-500 hover:text-red-700"
+                  className="-mr-2 shrink-0 text-destructive hover:bg-error-container hover:text-destructive"
                   onClick={() => setTicketToDelete(true)}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -203,12 +203,12 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
               </div>
             </CardHeader>
             <CardContent>
-              <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-sm text-gray-600 dark:text-gray-400">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground sm:gap-4">
                 <div className="flex items-center gap-1">
                   <Calendar className="h-4 w-4" aria-hidden="true" />
                   {format(new Date(ticket.ticket_date + 'T12:00:00'), "dd 'de' MMMM, yyyy", { locale: es })}
                 </div>
-                <Badge className="bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 border-0 tabular-nums">
+                <Badge variant="default" className="tabular-nums">
                   Total: ${ticket.total_amount.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
                 </Badge>
               </div>
@@ -216,34 +216,34 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
           </Card>
 
           {/* Items table */}
-          <Card className="border-purple-200 dark:border-purple-800 overflow-hidden">
+          <Card className="overflow-hidden">
             <CardHeader>
-              <CardTitle className="text-lg">
+              <CardTitle className="text-headline-sm">
                 Items ({items.length})
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-0 sm:p-0">
               {loading ? (
                 <div className="flex items-center justify-center py-8">
-                  <Loader2 className="h-6 w-6 animate-spin text-purple-600" aria-hidden="true" />
+                  <Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden="true" />
                 </div>
               ) : items.length === 0 ? (
-                <p className="text-center text-gray-500 py-4">No se encontraron items</p>
+                <p className="px-4 py-4 text-center text-sm text-muted-foreground">No se encontraron items</p>
               ) : (
-                <div className="space-y-2">
+                <div className="divide-y border-t">
                   {items.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center gap-3 p-3 rounded-lg border border-purple-100 dark:border-purple-800 hover:bg-purple-50/50 dark:hover:bg-purple-900/10"
+                      className="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60"
                     >
                       {editingItemId === item.id ? (
-                        <div className="flex-1 grid grid-cols-2 gap-2">
+                        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
                           <Input
                             value={editValues.product_name || ''}
                             onChange={(e) => setEditValues({ ...editValues, product_name: e.target.value })}
                             placeholder="Producto\u2026"
                             aria-label="Nombre del producto"
-                            className="col-span-2 hover:border-purple-300 focus-visible:border-purple-500 focus-visible:ring-purple-500/20"
+                            className="col-span-2"
                           />
                           <NumericInput
                             value={quantityDraft}
@@ -253,7 +253,6 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
                             }}
                             placeholder="Cantidad"
                             aria-label="Cantidad"
-                            className="hover:border-purple-300 focus-visible:border-purple-500 focus-visible:ring-purple-500/20"
                           />
                           <NumericInput
                             value={unitPriceDraft}
@@ -263,14 +262,13 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
                             }}
                             placeholder="Precio unitario"
                             aria-label="Precio unitario"
-                            className="hover:border-purple-300 focus-visible:border-purple-500 focus-visible:ring-purple-500/20"
                           />
                           <div className="col-span-2 flex gap-2">
-                            <Button size="sm" onClick={() => saveItem(item.id)} className="bg-purple-600 hover:bg-purple-700 text-white">
+                            <Button onClick={() => saveItem(item.id)}>
                               <Save className="h-3 w-3 mr-1" aria-hidden="true" />
                               Guardar
                             </Button>
-                            <Button size="sm" variant="ghost" onClick={cancelEditing}>
+                            <Button variant="ghost" onClick={cancelEditing}>
                               <X className="h-3 w-3 mr-1" aria-hidden="true" />
                               Cancelar
                             </Button>
@@ -278,27 +276,27 @@ export function ReceiptDetail({ ticket, onBack, onDelete, onUpdate }: ReceiptDet
                         </div>
                       ) : (
                         <>
-                          <div className="flex-1 min-w-0">
-                            <p className="font-medium text-sm text-gray-900 dark:text-white truncate">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-title-sm text-foreground">
                               {item.product_name}
                             </p>
-                            <div className="flex items-center gap-2 text-xs text-gray-500 tabular-nums">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-muted-foreground tabular-nums">
                               <span>{item.quantity} x ${item.unit_price.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>
                               {item.category && (
-                                <Badge variant="outline" className="text-xs py-0 px-1.5">
+                                <Badge variant="outline" className="px-1.5 py-0">
                                   {item.category}
                                 </Badge>
                               )}
                             </div>
                           </div>
-                          <span className="font-semibold text-sm text-purple-700 dark:text-purple-300 tabular-nums">
+                          <span className="shrink-0 text-title-sm text-foreground tabular-nums">
                             ${item.total_price.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
                           </span>
-                          <div className="flex gap-1">
-                            <Button variant="ghost" size="sm" onClick={() => startEditing(item)} className="h-7 w-7 p-0" aria-label={`Editar ${item.product_name}`}>
+                          <div className="-mr-2 flex shrink-0">
+                            <Button variant="ghost" size="icon" onClick={() => startEditing(item)} className="text-muted-foreground hover:text-foreground" aria-label={`Editar ${item.product_name}`}>
                               <Pencil className="h-3 w-3" aria-hidden="true" />
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={() => setItemToDelete(item.id)} className="h-7 w-7 p-0 text-red-500 hover:text-red-700" aria-label={`Eliminar ${item.product_name}`}>
+                            <Button variant="ghost" size="icon" onClick={() => setItemToDelete(item.id)} className="text-destructive hover:bg-error-container hover:text-destructive" aria-label={`Eliminar ${item.product_name}`}>
                               <Trash2 className="h-3 w-3" aria-hidden="true" />
                             </Button>
                           </div>

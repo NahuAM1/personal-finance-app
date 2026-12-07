@@ -1,11 +1,11 @@
 'use client';
 
 import type React from 'react';
+import { useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import SmartPocketLogo from '@/assets/images/smartPocketLogo.svg';
 
 export default function SmartPocketLayout({
@@ -13,27 +13,36 @@ export default function SmartPocketLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // Radix Dialog/Select/Popover content portals into document.body, outside the
+  // wrapper below, so the purple token scope is mirrored on <body> while mounted.
+  useEffect(() => {
+    document.body.classList.add('smartpocket');
+    return () => {
+      document.body.classList.remove('smartpocket');
+    };
+  }, []);
+
   return (
-    <div className="smartpocket min-h-screen bg-gradient-to-br from-violet-50 to-purple-100 dark:from-gray-900 dark:to-purple-950">
-      <div className="container mx-auto p-4 max-w-7xl">
-        <div className="flex items-center justify-between py-3 px-6 mb-6 bg-white/90 backdrop-blur-sm rounded-full shadow-md">
+    <div className="smartpocket min-h-screen bg-background pb-safe text-foreground">
+      <header className="sticky top-0 z-30 border-b bg-background/95 pt-safe backdrop-blur">
+        <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-2 px-2 sm:px-4">
+          <Button asChild variant="ghost" className="min-w-11 px-2 sm:px-3">
             <Link href="/">
-              <Button variant="ghost" size="sm" className="rounded-full">
-                <ArrowLeft className="h-4 w-4 mr-1" />
-                <span className="hidden sm:inline">Volver</span>
-              </Button>
+              <ArrowLeft aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only">Volver</span>
             </Link>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <Image src={SmartPocketLogo} alt="" width={28} height={28} aria-hidden="true" className="h-7 w-7" />
-              <h1 className="text-xl lg:text-2xl font-bold bg-gradient-to-r from-purple-600 to-violet-600 bg-clip-text text-transparent">
-                SmartPocket
-              </h1>
-            </div>
+          </Button>
+          <div className="flex min-w-0 items-center gap-2">
+            <Image src={SmartPocketLogo} alt="" width={28} height={28} aria-hidden="true" className="h-7 w-7 shrink-0" />
+            <h1 className="truncate text-headline text-foreground">
+              SmartPocket
+            </h1>
           </div>
         </div>
+      </header>
+      <main className="mx-auto w-full max-w-5xl px-4 py-4 lg:py-6">
         {children}
-      </div>
+      </main>
     </div>
   );
 }

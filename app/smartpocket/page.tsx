@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
 import { Receipt, ShoppingCart } from 'lucide-react';
 import { AuthGuard } from '@/components/auth-guard';
 import { AccessControl } from '@/components/access-control';
@@ -51,22 +52,16 @@ function SmartPocketContent() {
   }
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
+    <Tabs value={activeTab} onValueChange={handleTabChange}>
       <div className="flex items-center justify-center">
-        <TabsList className="w-full max-w-lg justify-around bg-purple-100/50 dark:bg-purple-900/20">
-          <TabsTrigger
-            value="tickets"
-            className="flex items-center gap-2 data-[state=active]:text-purple-700 dark:data-[state=active]:text-purple-300 focus-visible:ring-purple-500"
-          >
+        <TabsList className="w-full sm:max-w-md">
+          <TabsTrigger value="tickets">
             <Receipt className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Tickets</span>
+            <span className="sr-only sm:not-sr-only">Tickets</span>
           </TabsTrigger>
-          <TabsTrigger
-            value="shopping"
-            className="flex items-center gap-2 data-[state=active]:text-purple-700 dark:data-[state=active]:text-purple-300 focus-visible:ring-purple-500"
-          >
+          <TabsTrigger value="shopping">
             <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Compras Inteligentes</span>
+            <span className="sr-only sm:not-sr-only">Compras Inteligentes</span>
           </TabsTrigger>
         </TabsList>
       </div>
@@ -83,7 +78,7 @@ function SmartPocketContent() {
             onUpdate={refetchTickets}
           />
         ) : (
-          <div className="space-y-6">
+          <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
             <ReceiptScanner onScanComplete={refetchTickets} />
             <ReceiptList
               tickets={tickets}
@@ -95,7 +90,7 @@ function SmartPocketContent() {
       </TabsContent>
 
       <TabsContent value="shopping">
-        <div className="space-y-6">
+        <div className="space-y-4">
           <ShoppingDashboard tickets={tickets} />
           <ShoppingRecommendations />
         </div>
@@ -110,22 +105,21 @@ function SmartPocketPremiumGate() {
       allowedRoles={[USER_ROLES.PREMIUM, USER_ROLES.ADMIN]}
       fallback={
         <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
-          <div className="w-20 h-20 rounded-full bg-purple-100 dark:bg-purple-900 flex items-center justify-center mb-6">
+          <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-brand-soft">
             <Image src={SmartPocketLogo} alt="" width={48} height={48} aria-hidden="true" className="h-12 w-12" />
           </div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+          <h2 className="mb-2 text-headline text-foreground">
             SmartPocket es Premium
           </h2>
-          <p className="text-gray-600 dark:text-gray-400 max-w-md mb-6">
+          <p className="mb-6 max-w-md text-muted-foreground">
             Accede a funcionalidades avanzadas como el scanner de tickets con IA
             y el dashboard inteligente de compras.
           </p>
-          <a
-            href="/"
-            className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-purple-600 to-violet-600 text-white rounded-full font-medium hover:opacity-90 transition-opacity"
-          >
-            Volver a Personal Wallet
-          </a>
+          <Button asChild size="lg">
+            <a href="/">
+              Volver a Personal Wallet
+            </a>
+          </Button>
         </div>
       }
     >

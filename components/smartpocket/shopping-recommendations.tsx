@@ -3,11 +3,13 @@
 import { useState, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Sparkles, Loader2, ShoppingCart, Copy, Check, Lightbulb, Info } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 type Confidence = 'high' | 'medium' | 'low';
+
+type BadgeVariant = NonNullable<BadgeProps['variant']>;
 
 interface Recommendation {
   product_name: string;
@@ -35,10 +37,10 @@ const CONFIDENCE_LABELS: Record<Confidence, string> = {
   low: 'Baja',
 };
 
-const CONFIDENCE_STYLES: Record<Confidence, string> = {
-  high: 'bg-green-100 text-green-800 border-green-300 dark:bg-green-900/30 dark:text-green-200 dark:border-green-700',
-  medium: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/30 dark:text-amber-200 dark:border-amber-700',
-  low: 'bg-gray-100 text-gray-700 border-gray-300 dark:bg-gray-800/40 dark:text-gray-300 dark:border-gray-600',
+const CONFIDENCE_VARIANTS: Record<Confidence, BadgeVariant> = {
+  high: 'success',
+  medium: 'warning',
+  low: 'secondary',
 };
 
 const URGENCY_LABELS: Record<NonNullable<Recommendation['urgency']>, string> = {
@@ -48,11 +50,11 @@ const URGENCY_LABELS: Record<NonNullable<Recommendation['urgency']>, string> = {
   experimental: 'Experimental',
 };
 
-const URGENCY_STYLES: Record<NonNullable<Recommendation['urgency']>, string> = {
-  overdue: 'bg-red-100 text-red-800 border-red-300 dark:bg-red-900/30 dark:text-red-200 dark:border-red-700',
-  due_soon: 'bg-orange-100 text-orange-800 border-orange-300 dark:bg-orange-900/30 dark:text-orange-200 dark:border-orange-700',
-  scheduled: 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/30 dark:text-blue-200 dark:border-blue-700',
-  experimental: 'bg-gray-100 text-gray-700 border-gray-300 dark:bg-gray-800/40 dark:text-gray-300 dark:border-gray-600',
+const URGENCY_VARIANTS: Record<NonNullable<Recommendation['urgency']>, BadgeVariant> = {
+  overdue: 'destructive',
+  due_soon: 'warning',
+  scheduled: 'outline',
+  experimental: 'secondary',
 };
 
 function formatDaysUntil(days: number | null | undefined): string | null {
@@ -150,29 +152,27 @@ export function ShoppingRecommendations() {
   };
 
   return (
-    <Card className="border-purple-200 dark:border-purple-800">
+    <Card>
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <CardTitle className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-purple-600" aria-hidden="true" />
+              <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
               Lista de Compras IA
             </CardTitle>
             <CardDescription>
               Genera una lista de compras inteligente basada en tu historial
             </CardDescription>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 sm:shrink-0">
             {data?.recommendations && data.recommendations.length > 0 && (
               <Button
                 variant="outline"
-                size="sm"
                 onClick={copyList}
                 aria-label="Copiar lista de compras"
-                className="border-purple-200"
               >
                 {copied ? (
-                  <Check className="h-4 w-4 mr-1 text-green-600" aria-hidden="true" />
+                  <Check className="h-4 w-4 mr-1 text-success" aria-hidden="true" />
                 ) : (
                   <Copy className="h-4 w-4 mr-1" aria-hidden="true" />
                 )}
@@ -182,7 +182,6 @@ export function ShoppingRecommendations() {
             <Button
               onClick={generateRecommendations}
               disabled={loading}
-              className="bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-700 hover:to-violet-700 text-white"
             >
               {loading ? (
                 <>
@@ -201,46 +200,48 @@ export function ShoppingRecommendations() {
       </CardHeader>
       <CardContent>
         {!data ? (
-          <div className="text-center py-8 text-gray-500 dark:text-gray-400">
-            <ShoppingCart className="h-10 w-10 mx-auto mb-3 text-purple-300" aria-hidden="true" />
-            <p>Presiona &ldquo;Generar lista&rdquo; para crear tu lista de compras inteligente</p>
+          <div className="flex flex-col items-center py-8 text-center text-sm text-muted-foreground">
+            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+              <ShoppingCart className="h-7 w-7" aria-hidden="true" />
+            </div>
+            <p className="max-w-sm">Presiona &ldquo;Generar lista&rdquo; para crear tu lista de compras inteligente</p>
           </div>
         ) : data.recommendations?.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
+          <div className="py-8 text-center text-sm text-muted-foreground">
             <p>{data.message || 'No hay suficientes datos para generar recomendaciones.'}</p>
           </div>
         ) : (
           <div className="space-y-4">
             {/* Data note */}
             {data.data_note && (
-              <div className="flex gap-2 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-xs text-blue-800 dark:text-blue-200">
-                <Info className="h-4 w-4 flex-shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="flex gap-2 rounded-md bg-muted p-3 text-label text-muted-foreground">
+                <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-info" aria-hidden="true" />
                 <p>{data.data_note}</p>
               </div>
             )}
 
             {/* Insights */}
             {data.insights && (
-              <div className="flex gap-3 p-4 bg-purple-50 dark:bg-purple-900/20 rounded-xl">
-                <Lightbulb className="h-5 w-5 text-purple-600 flex-shrink-0 mt-0.5" aria-hidden="true" />
-                <p className="text-sm text-purple-800 dark:text-purple-200">
+              <div className="flex gap-3 rounded-md bg-brand-soft p-4">
+                <Lightbulb className="mt-0.5 h-5 w-5 flex-shrink-0 text-primary" aria-hidden="true" />
+                <p className="text-sm text-foreground">
                   {data.insights}
                 </p>
               </div>
             )}
 
             {/* Recommended products, grouped by category */}
-            <div className="space-y-4">
+            <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
               {Array.from(groupedByCategory.entries()).map(([category, recs], groupIndex) => (
-                <div key={category} className="space-y-2">
-                  <div className={`flex items-center gap-4 ${groupIndex === 0 ? '' : 'pt-2'}`}>
-                    <div className="h-px bg-gray-200 flex-1"></div>
-                    <h3 className="font-semibold text-gray-700 px-4 py-2 bg-gray-50 rounded-lg text-sm">
+                <div key={category} className="min-w-0 space-y-2">
+                  <div className={`flex items-center gap-3 ${groupIndex === 0 ? '' : 'pt-2 lg:pt-0'}`}>
+                    <div className="h-px flex-1 bg-border"></div>
+                    <h3 className="rounded-full bg-muted px-3 py-1 text-label text-muted-foreground">
                       {category}
                     </h3>
-                    <div className="h-px bg-gray-200 flex-1"></div>
+                    <div className="h-px flex-1 bg-border"></div>
                   </div>
-                  <div className="space-y-2">
+                  <div className="divide-y rounded-md border">
                     {recs.map((rec, index) => {
                       const confidence: Confidence = rec.confidence ?? 'low';
                       const urgency: Recommendation['urgency'] = rec.urgency;
@@ -249,41 +250,41 @@ export function ShoppingRecommendations() {
                       return (
                         <div
                           key={`${category}-${index}`}
-                          className="flex items-start gap-3 p-3 rounded-lg border border-purple-100 dark:border-purple-800"
+                          className="flex min-h-14 items-start gap-3 px-4 py-3"
                         >
-                          <div className="w-6 h-6 rounded-full bg-purple-100 dark:bg-purple-900 flex items-center justify-center text-xs font-bold text-purple-700 dark:text-purple-300 flex-shrink-0 mt-0.5">
+                          <div className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-brand-soft text-label text-primary tabular-nums">
                             {index + 1}
                           </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="font-medium text-sm text-gray-900 dark:text-white">
+                          <div className="min-w-0 flex-1">
+                            <p className="break-words text-title-sm text-foreground">
                               {rec.product_name}
                             </p>
-                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                              <span className="text-xs text-gray-500">x{rec.suggested_quantity}</span>
-                              <Badge variant="outline" className="text-xs py-0 px-1.5 border-purple-200 text-purple-700 dark:border-purple-700 dark:text-purple-300">
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <span className="text-label text-muted-foreground tabular-nums">x{rec.suggested_quantity}</span>
+                              <Badge variant="default" className="px-1.5 py-0">
                                 {rec.frequency}
                               </Badge>
                               <Badge
-                                variant="outline"
-                                className={`text-xs py-0 px-1.5 ${CONFIDENCE_STYLES[confidence]}`}
+                                variant={CONFIDENCE_VARIANTS[confidence]}
+                                className="px-1.5 py-0"
                               >
                                 Confianza: {CONFIDENCE_LABELS[confidence]}
                               </Badge>
                               {urgency !== undefined && (
                                 <Badge
-                                  variant="outline"
-                                  className={`text-xs py-0 px-1.5 ${URGENCY_STYLES[urgency]}`}
+                                  variant={URGENCY_VARIANTS[urgency]}
+                                  className="px-1.5 py-0"
                                 >
                                   {URGENCY_LABELS[urgency]}
                                   {daysLabel !== null && ` (${daysLabel})`}
                                 </Badge>
                               )}
                             </div>
-                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
+                            <p className="mt-1.5 text-label text-muted-foreground">
                               {rec.reason}
                             </p>
                           </div>
-                          <span className="font-semibold text-sm text-purple-700 dark:text-purple-300 tabular-nums flex-shrink-0">
+                          <span className="flex-shrink-0 text-title-sm text-foreground tabular-nums">
                             ~${rec.estimated_price.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
                           </span>
                         </div>
@@ -295,11 +296,11 @@ export function ShoppingRecommendations() {
             </div>
 
             {/* Estimated total */}
-            <div className="flex items-center justify-between p-4 bg-purple-100 dark:bg-purple-900/30 rounded-xl">
-              <span className="font-medium text-purple-800 dark:text-purple-200">
+            <div className="flex items-center justify-between gap-3 rounded-md bg-brand-soft p-4">
+              <span className="text-title text-foreground">
                 Total estimado
               </span>
-              <span className="text-xl font-bold text-purple-700 dark:text-purple-300 tabular-nums">
+              <span className="text-headline text-primary tabular-nums">
                 ~${estimatedTotal.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
               </span>
             </div>
