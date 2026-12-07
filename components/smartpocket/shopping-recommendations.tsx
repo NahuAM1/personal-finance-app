@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Sparkles, Loader2, ShoppingCart, Copy, Check, Lightbulb, Info } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { AiRouteError, toastAiNotice, toastAiProblem } from '@/components/ai-settings/ai-toasts';
+import { routeProblemOf } from '@/lib/ai/settings/connect-ai';
 
 type Confidence = 'high' | 'medium' | 'low';
 
@@ -80,8 +82,9 @@ export function ShoppingRecommendations() {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Error al generar recomendaciones');
+        // `code`: a refusal that their own AI gets past (lib/ai/features/replies.ts).
+        const problem = await routeProblemOf(response);
+        throw new AiRouteError(problem.message ?? 'Error al generar recomendaciones', problem.code);
       }
 
       const result: RecommendationsResponse = await response.json();
@@ -95,13 +98,13 @@ export function ShoppingRecommendations() {
         });
       }
       // Why their own AI did not write the reasons, when it could not.
-      if (result.notice) toast({ title: 'Aviso', description: result.notice, variant: 'info' });
+      if (result.notice) toastAiNotice(result.notice);
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: error instanceof Error ? error.message : 'No se pudieron generar recomendaciones',
-        variant: 'destructive',
-      });
+      toastAiProblem(
+        'Error',
+        error instanceof Error ? error.message : 'No se pudieron generar recomendaciones',
+        error instanceof AiRouteError ? error.code : null,
+      );
     } finally {
       setLoading(false);
     }

@@ -14,6 +14,7 @@ import { History } from '@/components/history';
 import { Services } from '@/components/services';
 import { Trips } from '@/components/trips/trips';
 import { NAVIGATE_TAB_EVENT, DATA_CHANGED_EVENT } from '@/lib/app-events';
+import { OPEN_AI_SETTINGS_EVENT, asksForAiSettings } from '@/lib/ai/settings/connect-ai';
 import { ReconversionProgress } from '@/components/currency/reconversion-progress';
 import { useAuth } from '@/contexts/auth-context';
 import { AuthGuard } from '@/components/auth-guard';
@@ -71,6 +72,8 @@ function FinanceAppContent() {
   } | null>(null);
   // Bumped after every save so Movimientos (which loads its own list) refetches.
   const [movementsVersion, setMovementsVersion] = useState(0);
+  // Tu IA was asked for, and Más has not opened it yet.
+  const [aiSettingsRequested, setAiSettingsRequested] = useState(false);
 
   const openNewMovement = (type: MovementKind = 'expense') => {
     setEditingMovement(null);
@@ -105,6 +108,22 @@ function FinanceAppContent() {
     window.addEventListener(NAVIGATE_TAB_EVENT, handler);
     return () => window.removeEventListener(NAVIGATE_TAB_EVENT, handler);
   }, []);
+
+  // "Conectar tu IA" (components/ai-settings/ai-toasts.ts): Más, with Tu IA open. Another page
+  // comes here as /?settings=ai, which then leaves the address.
+  useEffect(() => {
+    const openAiSettings = () => {
+      setActiveTab('more');
+      sessionStorage.setItem('activeTab', 'more');
+      setAiSettingsRequested(true);
+    };
+    if (asksForAiSettings(window.location.search)) {
+      openAiSettings();
+      router.replace('/', { scroll: false });
+    }
+    window.addEventListener(OPEN_AI_SETTINGS_EVENT, openAiSettings);
+    return () => window.removeEventListener(OPEN_AI_SETTINGS_EVENT, openAiSettings);
+  }, [router]);
 
   const {
     setIncomeMoney,
@@ -881,7 +900,11 @@ function FinanceAppContent() {
           </TabsContent>
 
           <TabsContent value='more'>
-            <MoreScreen onNavigate={handleTabChange} />
+            <MoreScreen
+              onNavigate={handleTabChange}
+              aiSettingsRequested={aiSettingsRequested}
+              onAiSettingsShown={() => setAiSettingsRequested(false)}
+            />
           </TabsContent>
         </Tabs>
         </main>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FeatureFailure } from "./feature-ai";
+import { offersToConnectAi } from "../settings/connect-ai";
 import { dictationProblemReply, photoProblemReply, replyTo } from "./replies";
 
 const CODES: FeatureFailure["code"][] = [
@@ -46,6 +47,11 @@ describe("what the person is told", () => {
 
   it.each(CONNECT_THEIR_OWN)("of %s is that they can connect their own AI in Configuración", (code) => {
     expect(replyTo({ code, called: false }, "").error).toMatch(/conect.* en Configuración/i);
+  });
+
+  it.each(CODES)("of %s comes with the action Conectar tu IA only when it sends them to Configuración", (code) => {
+    const reply = replyTo({ code, called: false }, "");
+    expect(offersToConnectAi(reply.code ?? null)).toBe(reply.error.includes("en Configuración"));
   });
 
   it("of an answer that is not what was asked is what the feature says", () => {

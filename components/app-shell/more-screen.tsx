@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -14,6 +14,7 @@ import {
   History,
   LayoutDashboard,
   LogOut,
+  Sparkles,
   Star,
   SunMoon,
   Users,
@@ -32,13 +33,15 @@ import { SectionsPreferencesDialog } from '@/components/sections-preferences-dia
 import { DataPortabilityDialog } from '@/components/data-portability-dialog';
 import { CurrencySettingsDialog } from '@/components/currency/currency-settings-dialog';
 import { CardsManagerDialog } from '@/components/cards-manager';
+import { AiSettingsDialog } from '@/components/ai-settings/ai-settings-dialog';
+import { SETTINGS_TEXTS as AI_SETTINGS_TEXTS } from '@/components/ai-settings/texts';
 import SmartPocketLogo from '@/assets/images/smartPocketLogo.svg';
 import { MODULE_ITEMS, type AppTab, type NavItem } from './nav-items';
 import { ThemeSelector } from './theme-selector';
 import { IosInstallDialog } from './ios-install-dialog';
 import { TopBarAction } from './top-bar-action';
 
-type SettingsDialog = 'admin' | 'charts' | 'sections' | 'data' | 'currency' | 'cards' | 'install';
+type SettingsDialog = 'admin' | 'charts' | 'sections' | 'data' | 'currency' | 'cards' | 'install' | 'ai';
 
 interface ModuleTileItem extends NavItem {
   tone: 'brand' | 'neutral';
@@ -55,6 +58,9 @@ const FOCUS_RING =
 
 interface MoreScreenProps {
   onNavigate: (tab: AppTab) => void;
+  /** "Conectar tu IA" asked for Tu IA (lib/ai/settings/connect-ai.ts): it opens once. */
+  aiSettingsRequested?: boolean;
+  onAiSettingsShown?: () => void;
 }
 
 function SectionTitle({ id, children }: { id: string; children: ReactNode }) {
@@ -194,11 +200,17 @@ function SignOutRow({ account, onSignOut }: { account: string; onSignOut: () => 
 }
 
 /** "Más" (Stitch): Módulos tiles and the Configuración list, with the role badge in the top bar. */
-export function MoreScreen({ onNavigate }: MoreScreenProps) {
+export function MoreScreen({ onNavigate, aiSettingsRequested = false, onAiSettingsShown }: MoreScreenProps) {
   const { user, signOut, role, isAdmin } = useAuth();
   const { baseCurrency } = useCurrency();
   const [openDialog, setOpenDialog] = useState<SettingsDialog | null>(null);
   const { mode: installMode, install } = usePwaInstall();
+
+  useEffect(() => {
+    if (!aiSettingsRequested) return;
+    setOpenDialog('ai');
+    onAiSettingsShown?.();
+  }, [aiSettingsRequested, onAiSettingsShown]);
 
   if (!user) return null;
 
@@ -234,6 +246,7 @@ export function MoreScreen({ onNavigate }: MoreScreenProps) {
         <ul className='divide-y overflow-hidden rounded-md border bg-card'>
           <SettingsRow icon={CreditCard} label='Mis tarjetas' onClick={() => setOpenDialog('cards')} />
           <SettingsRow icon={Coins} label='Moneda base' value={baseCurrency} onClick={() => setOpenDialog('currency')} />
+          <SettingsRow icon={Sparkles} label={AI_SETTINGS_TEXTS.title} onClick={() => setOpenDialog('ai')} />
           <SettingsRow icon={BarChart2} label='Gráficos del inicio' onClick={() => setOpenDialog('charts')} />
           <SettingsRow icon={LayoutDashboard} label='Secciones del inicio' onClick={() => setOpenDialog('sections')} />
           <SettingsRow icon={ArrowDownUp} label='Exportar / importar datos' onClick={() => setOpenDialog('data')} />
@@ -257,6 +270,7 @@ export function MoreScreen({ onNavigate }: MoreScreenProps) {
       <CurrencySettingsDialog {...dialogProps('currency')} />
       <CardsManagerDialog {...dialogProps('cards')} />
       <IosInstallDialog {...dialogProps('install')} />
+      <AiSettingsDialog {...dialogProps('ai')} />
     </div>
   );
 }

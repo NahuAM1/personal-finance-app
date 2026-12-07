@@ -27,6 +27,19 @@ export default defineConfig({
         },
       },
       {
+        // Components, rendered to the markup that the server sends, as AUREN tests them: no
+        // browser and no testing library, only react-dom/server. Next keeps the JSX of
+        // tsconfig.json as it is; here it becomes calls of the automatic runtime of React.
+        resolve: { alias },
+        oxc: { jsx: { runtime: 'automatic' } },
+        test: {
+          name: 'components',
+          environment: 'node',
+          include: ['**/*.test.tsx'],
+          exclude: ['node_modules', '.next', 'supabase/tests/**'],
+        },
+      },
+      {
         // Integration tests against the local Supabase stack (npm run db:start).
         resolve: { alias },
         test: {

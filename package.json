@@ -12,6 +12,7 @@
     "lint": "next lint",
     "test": "vitest run --project unit",
     "test:db": "vitest run --project db",
+    "test:components": "vitest run --project components",
     "db:start": "node scripts/supabase-cli.mjs start",
     "db:stop": "node scripts/supabase-cli.mjs stop",
     "db:reset": "node scripts/supabase-cli.mjs db reset"

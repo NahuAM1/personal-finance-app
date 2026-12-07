@@ -3,18 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { replaceTranscriptionPlaceholder } from '@/public/utils/transcriptionUtils';
 import { useToast } from '@/hooks/use-toast';
+import { toastAiNotice, toastAiProblem } from '@/components/ai-settings/ai-toasts';
+import { routeProblemOf, type RouteProblem } from '@/lib/ai/settings/connect-ai';
 
 const UNAVAILABLE = 'El servicio de IA no está disponible en este momento. Probá de nuevo en unos minutos.';
-
-/** The sentence that the route wrote for the person, when it wrote one. */
-async function routeErrorOf(response: Response): Promise<string | null> {
-  try {
-    const body: { error?: string } | null = await response.json();
-    return typeof body?.error === 'string' && body.error.trim() !== '' ? body.error : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Voice entry of the sheet: same request, toasts and error handling as VoiceChat. The microphone
@@ -41,7 +33,8 @@ export function useVoiceTransaction(onResponse: (content: string) => void) {
 
     const send = async () => {
       setProcessing(true);
-      let routeError: string | null = null;
+      // The sentence that the route wrote for the person, and the code of a refusal of the AI.
+      let problem: RouteProblem = { message: null, code: null };
       try {
         toastRef.current({
           title: 'Procesando',
@@ -54,22 +47,16 @@ export function useVoiceTransaction(onResponse: (content: string) => void) {
           body: JSON.stringify({ message: replaceTranscriptionPlaceholder(transcript) }),
         });
         if (!response.ok) {
-          routeError = await routeErrorOf(response);
+          problem = await routeProblemOf(response);
           throw new Error('Error al procesar la solicitud');
         }
         const data = await response.json();
         onResponseRef.current(data.content);
         // Why their own AI did not understand it, when the app's did.
-        if (typeof data.notice === 'string') {
-          toastRef.current({ title: 'Aviso', description: data.notice, variant: 'info' });
-        }
+        if (typeof data.notice === 'string') toastAiNotice(data.notice);
       } catch (err) {
         console.error('[NewMovementSheet] Error sending the voice note:', err);
-        toastRef.current({
-          title: 'No se pudo procesar la transacción',
-          description: routeError ?? UNAVAILABLE,
-          variant: 'destructive',
-        });
+        toastAiProblem('No se pudo procesar la transacción', problem.message ?? UNAVAILABLE, problem.code);
       } finally {
         sendingRef.current = false;
         setTranscriptDone(false);
