@@ -6,6 +6,7 @@ import { Dashboard, type QuickAction } from '@/components/dashboard';
 import { NewMovementSheet } from '@/components/new-movement/new-movement-sheet';
 import type { MovementKind } from '@/lib/new-movement/draft';
 import type { MovementChanges, MovementEditLock } from '@/lib/movement-edit';
+import { describeWriteError } from '@/lib/pwa/data-cache';
 import { CuotasScreen } from '@/components/cuotas/cuotas-screen';
 import { InversionesScreen } from '@/components/investments/inversiones-screen';
 import { History } from '@/components/history';
@@ -197,10 +198,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo agregar la transacción',
+        description: describeWriteError(error, 'No se pudo agregar la transacción'),
         variant: 'destructive',
       });
       return false;
@@ -235,7 +233,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description: error instanceof Error ? error.message : 'No se pudo actualizar el movimiento',
+        description: describeWriteError(error, 'No se pudo actualizar el movimiento'),
         variant: 'destructive',
       });
       throw error;
@@ -286,10 +284,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo registrar la compra',
+        description: describeWriteError(error, 'No se pudo registrar la compra'),
         variant: 'destructive',
       });
     }
@@ -312,10 +307,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo pagar la cuota',
+        description: describeWriteError(error, 'No se pudo pagar la cuota'),
         variant: 'destructive',
       });
     }
@@ -335,10 +327,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudieron pagar las cuotas',
+        description: describeWriteError(error, 'No se pudieron pagar las cuotas'),
         variant: 'destructive',
       });
     } finally {
@@ -368,10 +357,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo registrar la inversión',
+        description: describeWriteError(error, 'No se pudo registrar la inversión'),
         variant: 'destructive',
       });
     }
@@ -394,10 +380,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo liquidar la inversión',
+        description: describeWriteError(error, 'No se pudo liquidar la inversión'),
         variant: 'destructive',
       });
     }
@@ -422,10 +405,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo realizar la venta',
+        description: describeWriteError(error, 'No se pudo realizar la venta'),
         variant: 'destructive',
       });
     }
@@ -447,10 +427,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo actualizar la inversión',
+        description: describeWriteError(error, 'No se pudo actualizar la inversión'),
         variant: 'destructive',
       });
     }
@@ -473,10 +450,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo eliminar la inversión',
+        description: describeWriteError(error, 'No se pudo eliminar la inversión'),
         variant: 'destructive',
       });
     }
@@ -498,10 +472,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo actualizar la compra',
+        description: describeWriteError(error, 'No se pudo actualizar la compra'),
         variant: 'destructive',
       });
     }
@@ -533,10 +504,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudieron mover las cuotas',
+        description: describeWriteError(error, 'No se pudieron mover las cuotas'),
         variant: 'destructive',
       });
     }
@@ -559,10 +527,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo eliminar la compra',
+        description: describeWriteError(error, 'No se pudo eliminar la compra'),
         variant: 'destructive',
       });
     }
@@ -671,10 +636,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo registrar el prestamo',
+        description: describeWriteError(error, 'No se pudo registrar el prestamo'),
         variant: 'destructive',
       });
     }
@@ -696,10 +658,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo registrar el pago',
+        description: describeWriteError(error, 'No se pudo registrar el pago'),
         variant: 'destructive',
       });
     }
@@ -724,10 +683,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo actualizar el prestamo',
+        description: describeWriteError(error, 'No se pudo actualizar el prestamo'),
         variant: 'destructive',
       });
     }
@@ -751,10 +707,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo actualizar la cuota',
+        description: describeWriteError(error, 'No se pudo actualizar la cuota'),
         variant: 'destructive',
       });
     }
@@ -775,10 +728,7 @@ function FinanceAppContent() {
     } catch (error) {
       toast({
         title: 'Error',
-        description:
-          error instanceof Error
-            ? error.message
-            : 'No se pudo eliminar el prestamo',
+        description: describeWriteError(error, 'No se pudo eliminar el prestamo'),
         variant: 'destructive',
       });
     }

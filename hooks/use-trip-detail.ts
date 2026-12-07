@@ -12,6 +12,7 @@ import {
 } from '@/lib/trips';
 import * as tripsApi from '@/lib/trips-api';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/contexts/auth-context';
 
 export interface TripDetailData {
   members: TripMember[];
@@ -30,6 +31,7 @@ export interface TripDetailData {
 /** Members, expenses and the derived balances of the selected trip. */
 export function useTripDetail(trip: Trip | null, currentUserId: string): TripDetailData {
   const { toast } = useToast();
+  const { dataVersion } = useAuth();
   const [members, setMembers] = useState<TripMember[]>([]);
   const [expenses, setExpenses] = useState<TripExpenseWithShares[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,6 +67,15 @@ export function useTripDetail(trip: Trip | null, currentUserId: string): TripDet
     setLoading(true);
     reload();
   }, [reload]);
+
+  // Leaving offline mode: read the trip again from the server, so settling a debt never uses the
+  // device copy. The cached detail stays on screen until the fresh one arrives.
+  const loadedVersion = useRef(dataVersion);
+  useEffect(() => {
+    if (loadedVersion.current === dataVersion) return;
+    loadedVersion.current = dataVersion;
+    void reload();
+  }, [dataVersion, reload]);
 
   const currentMember = useMemo(
     () => members.find((m) => m.user_id === currentUserId) ?? null,

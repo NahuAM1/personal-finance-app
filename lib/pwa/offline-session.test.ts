@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { User } from '@supabase/supabase-js';
 import {
   OFFLINE_USER_KEY,
+  belongsToAnotherUser,
   clearOfflineUser,
+  nextDataVersion,
   readOfflineUser,
   resolveSessionCheck,
   routeDataAccess,
@@ -100,5 +102,30 @@ describe('routeDataAccess', () => {
     expect(router.client.auth.name).toBe('live');
     router.setOfflineReads(false);
     expect(router.client.from('loans')).toBe('live:loans');
+  });
+});
+
+describe('nextDataVersion', () => {
+  it('bumps the version when the app leaves offline mode with a live session, so screens read again', () => {
+    expect(nextDataVersion(0, true, { kind: 'signed-in', user: USER })).toBe(1);
+  });
+
+  it('keeps the version on an ordinary sign in or token refresh', () => {
+    expect(nextDataVersion(3, false, { kind: 'signed-in', user: USER })).toBe(3);
+  });
+
+  it('keeps the version while the app stays offline', () => {
+    expect(nextDataVersion(3, true, { kind: 'offline', user: USER })).toBe(3);
+  });
+});
+
+describe('belongsToAnotherUser', () => {
+  it('is true when the saved user is a different account', () => {
+    expect(belongsToAnotherUser({ ...USER, id: 'user-2' }, USER)).toBe(true);
+  });
+
+  it('is false for the same account or when nothing was saved', () => {
+    expect(belongsToAnotherUser(USER, USER)).toBe(false);
+    expect(belongsToAnotherUser(null, USER)).toBe(false);
   });
 });

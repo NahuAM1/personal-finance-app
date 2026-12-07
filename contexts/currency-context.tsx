@@ -60,7 +60,7 @@ const CurrencyContext = createContext<CurrencyContextType | null>(null);
 const IDLE: ReconversionState = { status: 'idle', pendingBase: null, error: null };
 
 export function CurrencyProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, dataVersion } = useAuth();
   const userId = user?.id ?? null;
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [loading, setLoading] = useState(false);
@@ -81,9 +81,10 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
     }
   }, [userId]);
 
+  // Also after leaving offline mode, when the settings on screen came from the device copy.
   useEffect(() => {
     void refresh();
-  }, [refresh]);
+  }, [refresh, dataVersion]);
 
   const baseCurrency = settings?.base_currency ?? DEFAULT_BASE_CURRENCY;
   const rateType: ArsRateType =
