@@ -22,7 +22,10 @@ interface BalanceLine {
   amount: number;
 }
 
-/** Stitch "Balance total" hero: currency pill, eye toggle that masks every amount, total and its breakdown. */
+/**
+ * Inicio balance hero: currency pill, eye toggle that masks every amount, the liquid balance as the
+ * headline (what is available) and the total balance with its breakdown below.
+ */
 export function BalanceHeroCard({
   baseCurrency,
   balance,
@@ -35,7 +38,7 @@ export function BalanceHeroCard({
   formatAmount,
 }: BalanceHeroCardProps) {
   const lines: BalanceLine[] = [
-    { label: 'Balance líquido', amount: liquidBalance },
+    { label: 'Balance total', amount: balance },
     { label: 'Invertido', amount: investedTotal },
     { label: 'Prestado', amount: lentTotal },
     { label: 'Destinado a metas de ahorro', amount: plannedSavingsTotal },
@@ -48,7 +51,7 @@ export function BalanceHeroCard({
           <span className='inline-flex shrink-0 items-center rounded-full bg-brand-soft px-2 py-0.5 text-label text-primary'>
             {baseCurrency}
           </span>
-          <h2 className='truncate text-sm font-medium text-muted-foreground'>Balance total</h2>
+          <h2 className='truncate text-sm font-medium text-muted-foreground'>Balance líquido</h2>
         </div>
         <Button
           variant='ghost'
@@ -66,10 +69,10 @@ export function BalanceHeroCard({
       <div className='flex flex-col gap-1'>
         <p
           className={`break-words text-display-mobile tabular-nums lg:text-display ${
-            balance >= 0 ? 'text-foreground' : 'text-destructive'
+            liquidBalance >= 0 ? 'text-foreground' : 'text-destructive'
           }`}
         >
-          {formatAmount(balance)}
+          {formatAmount(liquidBalance)}
         </p>
         <dl className='flex flex-col gap-1 pt-1'>
           {lines.map((line: BalanceLine) => (
