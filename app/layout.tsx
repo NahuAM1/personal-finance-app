@@ -16,8 +16,15 @@ export const metadata: Metadata = {
   description: 'Gestiona tus finanzas de manera inteligente',
   icons: {
     icon: '/favicon.ico',
+    apple: '/icons/apple-touch-icon.png',
   },
   applicationName: 'Personal Wallet',
+  // iOS: open from the home screen without Safari chrome.
+  appleWebApp: {
+    capable: true,
+    title: 'Wallet',
+    statusBarStyle: 'default',
+  },
   authors: [{ name: 'Personal Wallet Team' }],
   keywords: ['finanzas', 'presupuesto', 'gastos', 'ingresos', 'ahorro'],
 };
