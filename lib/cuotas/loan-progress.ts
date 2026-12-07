@@ -39,6 +39,31 @@ export function loansOfKind(loans: readonly Loan[], kind: LoanKind): Loan[] {
     : loans.filter((loan: Loan) => loan.loan_type !== 'payment_plan');
 }
 
+export interface LoanTotals {
+  /** Active loans the user gave (por cobrar). */
+  given: number;
+  /** Active loans the user received (por pagar). */
+  received: number;
+  /** Active payment plans (total comprometido). */
+  plans: number;
+  /** Unpaid payments of the loans or plans of this kind. */
+  pendingPayments: number;
+}
+
+/** Figures of the previous "Resumen de Préstamos" and "Resumen de Planes de Pago" tiles. */
+export function loanTotals(loans: readonly Loan[], payments: readonly LoanPayment[], kind: LoanKind): LoanTotals {
+  const ofKind = loansOfKind(loans, kind);
+  const active = (type: Loan['loan_type']) =>
+    sum(ofKind.filter((loan: Loan) => loan.loan_type === type && loan.status === 'active').map((loan: Loan) => loan.total_amount));
+  const ids = new Set(ofKind.map((loan: Loan) => loan.id));
+  return {
+    given: active('given'),
+    received: active('received'),
+    plans: active('payment_plan'),
+    pendingPayments: payments.filter((payment: LoanPayment) => ids.has(payment.loan_id) && !payment.paid).length,
+  };
+}
+
 function paymentsOf(loanId: string, payments: readonly LoanPayment[]): LoanPayment[] {
   return payments
     .filter((payment: LoanPayment) => payment.loan_id === loanId)

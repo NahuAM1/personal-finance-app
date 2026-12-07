@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildLoanSchedule,
   formatInterestRate,
+  loanTotals,
   loanTypeLabel,
   loansOfKind,
   paymentActionLabel,
@@ -225,5 +226,29 @@ describe('labels', () => {
     expect(registerPaymentLabel('received', 3)).toBe('Registrar pago de cuota 3');
     expect(registerPaymentLabel('payment_plan', 2)).toBe('Registrar pago de cuota 2');
     expect(registerPaymentLabel('given', 1)).toBe('Registrar cobro de cuota 1');
+  });
+});
+
+describe('loanTotals', () => {
+  const loans = [
+    buildLoan('given', { loan_type: 'given', total_amount: 5000 }),
+    buildLoan('given-done', { loan_type: 'given', total_amount: 900, status: 'completed' }),
+    buildLoan('received', { loan_type: 'received', total_amount: 1200 }),
+    buildLoan('plan', { loan_type: 'payment_plan', total_amount: 3000 }),
+  ];
+  const payments = [
+    buildPayment('p1', 'received', 1, '2026-09-10', 300, '2026-09-10'),
+    buildPayment('p2', 'received', 2, '2026-10-10', 300, null),
+    buildPayment('p3', 'given', 1, '2026-10-10', 2500, null),
+    buildPayment('p4', 'plan', 1, '2026-10-10', 1000, null),
+    buildPayment('p5', 'plan', 2, '2026-11-10', 1000, null),
+  ];
+
+  it('adds the active loans given and received and counts their unpaid payments', () => {
+    expect(loanTotals(loans, payments, 'loans')).toEqual({ given: 5000, received: 1200, plans: 0, pendingPayments: 2 });
+  });
+
+  it('adds the active payment plans and counts their unpaid installments', () => {
+    expect(loanTotals(loans, payments, 'payment_plans')).toEqual({ given: 0, received: 0, plans: 3000, pendingPayments: 2 });
   });
 });

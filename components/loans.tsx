@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { format } from 'date-fns';
 import { ArrowLeftRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -14,7 +15,9 @@ import {
 import type { Loan, LoanPayment } from '@/types/database';
 import type { LoanEditableFields, LoanRateOverride } from '@/lib/database-api';
 import type { MoneyFields } from '@/lib/currency/money';
-import { summarizeLoans, type LoanKind } from '@/lib/cuotas/loan-progress';
+import { loanTotals, summarizeLoans, type LoanKind } from '@/lib/cuotas/loan-progress';
+import { useCurrency } from '@/hooks/use-currency';
+import { cn } from '@/lib/utils';
 import { HeaderActionButton } from '@/components/cuotas/header-action-button';
 import { LoanCard } from '@/components/cuotas/loan-card';
 import { LoanDetail } from '@/components/cuotas/loan-detail';
@@ -59,9 +62,12 @@ export function Loans({
   const [newLoanOpen, setNewLoanOpen] = useState(false);
   const selectedId = selectedLoanId !== undefined ? selectedLoanId : localSelectedId;
   const selectLoan = onSelectLoan ?? setLocalSelectedId;
-  const today = new Date().toISOString().split('T')[0];
+  // Local calendar day: toISOString() would already be tomorrow after 21:00 in Argentina.
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const { format: formatCurrency } = useCurrency();
 
   const summaries = useMemo(() => summarizeLoans(loans, loanPayments, mode), [loans, loanPayments, mode]);
+  const totals = useMemo(() => loanTotals(loans, loanPayments, mode), [loans, loanPayments, mode]);
   const selected = summaries.find((summary) => summary.loan.id === selectedId) ?? null;
 
   if (selected) {
@@ -103,6 +109,28 @@ export function Loans({
           <Button onClick={() => setNewLoanOpen(true)}>{newLabel}</Button>
         </Card>
       ) : (
+        <>
+        <dl
+          className='grid grid-cols-2 gap-3 lg:grid-cols-3'
+          aria-label={isPaymentPlanMode ? 'Resumen de planes de pago' : 'Resumen de préstamos'}
+        >
+          {isPaymentPlanMode ? (
+            <>
+              <SummaryStat label='Total comprometido' value={formatCurrency(totals.plans)} />
+              <SummaryStat label='Cuotas pendientes' value={String(totals.pendingPayments)} />
+            </>
+          ) : (
+            <>
+              <SummaryStat label='Prestado (por cobrar)' value={formatCurrency(totals.given)} valueClassName='text-success' />
+              <SummaryStat label='Recibido (por pagar)' value={formatCurrency(totals.received)} />
+              <SummaryStat
+                label='Pagos pendientes'
+                value={String(totals.pendingPayments)}
+                className='col-span-2 lg:col-span-1'
+              />
+            </>
+          )}
+        </dl>
         <div className='grid gap-3 md:grid-cols-2 lg:gap-4'>
           {summaries.map((summary) => (
             <LoanCard
@@ -113,6 +141,7 @@ export function Loans({
             />
           ))}
         </div>
+        </>
       )}
 
       <Dialog open={newLoanOpen} onOpenChange={setNewLoanOpen}>
@@ -135,5 +164,22 @@ export function Loans({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+interface SummaryStatProps {
+  label: string;
+  value: string;
+  valueClassName?: string;
+  className?: string;
+}
+
+/** One figure of the loans or payment plans summary. */
+function SummaryStat({ label, value, valueClassName = 'text-foreground', className }: SummaryStatProps) {
+  return (
+    <Card className={cn('min-w-0 p-3', className)}>
+      <dt className='text-label text-muted-foreground'>{label}</dt>
+      <dd className={cn('mt-1 text-title tabular-nums', valueClassName)}>{value}</dd>
+    </Card>
   );
 }
