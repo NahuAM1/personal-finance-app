@@ -61,6 +61,10 @@ import { resolveRate } from '@/lib/currency/resolve-money';
 import { isSupportedCurrency } from '@/lib/currency/currencies';
 import { useCurrency } from '@/hooks/use-currency';
 
+/** Full-width segmented control that scrolls sideways when its options do not fit (360px phones). */
+const SCROLLABLE_TABS =
+  'flex w-full justify-start overflow-x-auto scrollbar-none [&>button]:w-auto [&>button]:flex-1 [&>button]:shrink-0';
+
 type InstallmentWithPurchase = CreditInstallment & {
   credit_purchase: CreditPurchase;
 };
@@ -851,9 +855,9 @@ function FinanceAppContent() {
           <TabsContent value='installments'>
             <Tabs defaultValue='tarjetas' className='space-y-4'>
               <div className='flex items-center justify-center'>
-                <TabsList>
+                <TabsList className={SCROLLABLE_TABS}>
                   <TabsTrigger value='tarjetas'>Tarjetas</TabsTrigger>
-                  <TabsTrigger value='prestamos'>Prestamos</TabsTrigger>
+                  <TabsTrigger value='prestamos'>Préstamos</TabsTrigger>
                   <TabsTrigger value='planes'>Planes de Pago</TabsTrigger>
                 </TabsList>
               </div>
@@ -861,7 +865,7 @@ function FinanceAppContent() {
               <TabsContent value='tarjetas'>
                 <Tabs defaultValue='nueva' className='space-y-4'>
                   <div className='flex items-center justify-center'>
-                    <TabsList>
+                    <TabsList className={SCROLLABLE_TABS}>
                       <TabsTrigger value='nueva'>Nueva Compra</TabsTrigger>
                       <TabsTrigger value='pagar'>Pagar Cuota</TabsTrigger>
                       <TabsTrigger value='ver'>Ver Compras</TabsTrigger>
@@ -948,7 +952,7 @@ function FinanceAppContent() {
 
           <TabsContent value='growth'>
             <Tabs defaultValue='nueva' className='space-y-4'>
-              <TabsList className='grid grid-cols-2 md:grid-cols-5 w-full h-auto p-[10px]'>
+              <TabsList className={SCROLLABLE_TABS}>
                 <TabsTrigger value='nueva'>Nueva Inversión</TabsTrigger>
                 <TabsTrigger value='liquidar'>Liquidar</TabsTrigger>
                 <TabsTrigger value='ver'>Ver Inversiones</TabsTrigger>
