@@ -2,25 +2,25 @@
 
 import type React from 'react';
 import { useState, useEffect } from 'react';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Card } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { LogIn, Shield, Mail, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
-import Image from 'next/image';
-import Logo from '../assets/images/logo.svg';
-import GoogleLogo from '../assets/images/googleLogo.svg';
 import { useToast } from '@/hooks/use-toast';
+import { AuthBrandHeader } from '@/components/auth/auth-brand-header';
+import { CredentialsForm } from '@/components/auth/credentials-form';
+import { GoogleSignInButton } from '@/components/auth/google-sign-in-button';
 
+function AuthDivider() {
+  return (
+    <div className='flex items-center gap-3'>
+      <span className='h-px flex-1 bg-border' aria-hidden='true' />
+      <span className='text-xs text-muted-foreground'>o</span>
+      <span className='h-px flex-1 bg-border' aria-hidden='true' />
+    </div>
+  );
+}
+
+/** Ingresar screen (Stitch): brand header, Ingresar / Registrarse card with Google below, terms footer. */
 export function LoginForm() {
   const { signIn, signUp, signInWithGoogle } = useAuth();
   const [email, setEmail] = useState('');
@@ -101,204 +101,60 @@ export function LoginForm() {
     // No establecemos loading a false aquí porque la redirección a Google manejará eso
   };
 
+  const fieldProps = {
+    email,
+    password,
+    onEmailChange: setEmail,
+    onPasswordChange: setPassword,
+    showPassword,
+    onTogglePassword: () => setShowPassword((shown) => !shown),
+    loading,
+  };
+
   return (
-    <div className='flex min-h-dvh items-center justify-center bg-background px-4 pb-safe pt-safe'>
-      <div className='w-full max-w-md space-y-6 py-8'>
-        <div className='text-center space-y-4'>
-          <div className='flex justify-center'>
-            <Image src={Logo} width={64} height={64} alt='Personal Wallet logo' />
-          </div>
-          <div>
-            <h1 className='text-headline text-foreground'>
-              Personal Wallet
-            </h1>
-            <p className='mt-1 text-sm text-muted-foreground'>
-              Gestiona tus finanzas de manera inteligente
-            </p>
-          </div>
-        </div>
+    <div className='flex min-h-dvh justify-center bg-background px-4 pb-safe pt-safe'>
+      <div className='flex w-full max-w-md flex-col justify-between gap-8 py-10 sm:justify-center'>
+        <AuthBrandHeader />
 
-        <Card>
-          <CardHeader className='space-y-1 pb-4'>
-            <CardTitle className='text-center text-headline-sm'>Bienvenido</CardTitle>
-            <CardDescription className='text-center'>
-              Inicia sesión o crea una cuenta nueva
-            </CardDescription>
-          </CardHeader>
-          <CardContent className='space-y-5'>
-            <Button
-              type='button'
-              variant='outline'
-              className='h-12 w-full border-border bg-card text-base text-foreground hover:bg-muted'
-              onClick={handleGoogleSignIn}
-              disabled={loading}
-            >
-              {loading ? (
-                <Loader2 className='h-5 w-5 animate-spin mr-3' />
-              ) : (
-                <Image src={GoogleLogo} width={22} height={22} alt='Google logo' className='mr-2'/>
-              )}
-              Continuar con Google
-            </Button>
-            <div className='relative py-2'>
-              <div className='absolute inset-0 flex items-center'>
-                <span className='w-full border-t' />
-              </div>
-              <div className='relative flex justify-center text-xs uppercase'>
-                <span className='bg-card px-3 text-label text-muted-foreground'>
-                  O continúa con email
-                </span>
-              </div>
-            </div>
+        <Card className='my-auto flex flex-col gap-4 p-4 sm:my-0 sm:p-6'>
+          <Tabs defaultValue='signin' className='w-full'>
+            <TabsList className='w-full'>
+              <TabsTrigger value='signin'>Ingresar</TabsTrigger>
+              <TabsTrigger value='signup'>Registrarse</TabsTrigger>
+            </TabsList>
 
-            <Tabs defaultValue='signin' className='w-full'>
-              <TabsList className='w-full'>
-                <TabsTrigger value='signin'>Iniciar Sesión</TabsTrigger>
-                <TabsTrigger value='signup'>Registrarse</TabsTrigger>
-              </TabsList>
+            <TabsContent value='signin'>
+              <CredentialsForm
+                {...fieldProps}
+                idPrefix='signin'
+                passwordAutoComplete='current-password'
+                submitLabel='Ingresar'
+                submitDisabled={loading}
+                onSubmit={handleSignIn}
+              />
+            </TabsContent>
 
-              <TabsContent value='signin' className='space-y-4'>
-                <form onSubmit={handleSignIn} className='space-y-4'>
-                  <div className='space-y-2'>
-                    <Label htmlFor='signin-email'>Email</Label>
-                    <Input
-                      id='signin-email'
-                      type='email'
-                      placeholder='tu@email.com'
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                      autoComplete='email'
-                      inputMode='email'
-                      spellCheck={false}
-                    />
-                  </div>
-                  <div className='space-y-2'>
-                    <Label htmlFor='signin-password'>Contraseña</Label>
-                    <div className='relative'>
-                      <Input
-                        id='signin-password'
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder='••••••••'
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        required
-                        autoComplete='current-password'
-                      />
-                      <Button
-                        type='button'
-                        variant='ghost'
-                        size='sm'
-                        className='absolute right-0 top-0 h-full w-11 px-0 text-muted-foreground hover:bg-transparent hover:text-foreground'
-                        onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                        aria-pressed={showPassword}
-                      >
-                        {showPassword ? (
-                          <EyeOff className='h-4 w-4' aria-hidden="true" />
-                        ) : (
-                          <Eye className='h-4 w-4' aria-hidden="true" />
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                  <Button type='submit' className='h-12 w-full' disabled={loading}>
-                    {loading ? (
-                      <Loader2 className='h-4 w-4 animate-spin mr-2' />
-                    ) : (
-                      <LogIn className='h-4 w-4 mr-2' />
-                    )}
-                    Iniciar Sesión
-                  </Button>
-                </form>
-              </TabsContent>
+            <TabsContent value='signup'>
+              <CredentialsForm
+                {...fieldProps}
+                idPrefix='signup'
+                passwordAutoComplete='new-password'
+                passwordMinLength={6}
+                passwordHint={password.length < 6 ? 'Mínimo 6 caracteres' : undefined}
+                submitLabel={cooldown > 0 ? `Espera ${cooldown}s...` : 'Crear cuenta'}
+                submitDisabled={loading || cooldown > 0}
+                onSubmit={handleSignUp}
+              />
+            </TabsContent>
+          </Tabs>
 
-              <TabsContent value='signup' className='space-y-4'>
-                <form onSubmit={handleSignUp} className='space-y-4'>
-                  <div className='space-y-2'>
-                    <Label htmlFor='signup-email'>Email</Label>
-                    <Input
-                      id='signup-email'
-                      type='email'
-                      placeholder='tu@email.com'
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                      autoComplete='email'
-                      inputMode='email'
-                      spellCheck={false}
-                    />
-                  </div>
-                  <div className='space-y-2'>
-                    <Label htmlFor='signup-password'>Contraseña</Label>
-                    <div className='relative'>
-                      <Input
-                        id='signup-password'
-                        type={showPassword ? 'text' : 'password'}
-                        placeholder='••••••••'
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        required
-                        minLength={6}
-                        autoComplete='new-password'
-                      />
-                      <Button
-                        type='button'
-                        variant='ghost'
-                        size='sm'
-                        className='absolute right-0 top-0 h-full w-11 px-0 text-muted-foreground hover:bg-transparent hover:text-foreground'
-                        onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                        aria-pressed={showPassword}
-                      >
-                        {showPassword ? (
-                          <EyeOff className='h-4 w-4' aria-hidden="true" />
-                        ) : (
-                          <Eye className='h-4 w-4' aria-hidden="true" />
-                        )}
-                      </Button>
-                    </div>
-                    {password.length < 6 && (
-                      <p className='text-label text-muted-foreground'>
-                        Mínimo 6 caracteres
-                      </p>
-                    )}
-                  </div>
-                  <Button
-                    type='submit'
-                    className='h-12 w-full'
-                    disabled={loading || cooldown > 0}
-                  >
-                    {loading ? (
-                      <Loader2 className='h-4 w-4 animate-spin mr-2' />
-                    ) : (
-                      <LogIn className='h-4 w-4 mr-2' />
-                    )}
-                    {cooldown > 0 ? `Espera ${cooldown}s...` : 'Crear Cuenta'}
-                  </Button>
-                </form>
-              </TabsContent>
-            </Tabs>
+          <AuthDivider />
 
-            <div className='rounded-md border bg-muted p-4'>
-              <div className='flex items-start gap-3'>
-                <div className='rounded-sm bg-brand-soft p-2'>
-                  <Shield className='h-4 w-4 text-primary' aria-hidden="true" />
-                </div>
-                <div className='text-sm'>
-                  <p className='mb-1 font-semibold text-foreground'>Seguridad garantizada</p>
-                  <p className='leading-relaxed text-muted-foreground'>
-                    Tus datos financieros están protegidos con encriptación de
-                    nivel bancario.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
+          <GoogleSignInButton loading={loading} onClick={handleGoogleSignIn} />
         </Card>
 
-        <p className='text-center text-label text-muted-foreground'>
-          Al continuar, aceptas nuestros términos de servicio y política de privacidad.
+        <p className='text-center text-xs text-subtle'>
+          Al continuar, aceptás nuestros términos de servicio y política de privacidad.
         </p>
       </div>
     </div>

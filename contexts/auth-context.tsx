@@ -1,11 +1,20 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { supabase } from '@/lib/supabase';
+import { setOfflineReads, supabase } from '@/lib/supabase';
 import type { User } from '@supabase/supabase-js';
 import { useRouter } from 'next/navigation';
 import { USER_ROLES } from '@/types/database';
 import type { UserRole } from '@/types/database';
+import {
+  SESSION_CHECK_TIMEOUT_MS,
+  clearOfflineCopy,
+  getDeviceStorage,
+  readOfflineUser,
+  resolveSessionCheck,
+  saveOfflineUser,
+  type SessionCheckOutcome,
+} from '@/lib/pwa/offline-session';
 
 interface AuthContextType {
   user: User | null;
@@ -47,45 +56,100 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   useEffect(() => {
     let mounted = true;
+    let initialCheckDone = false;
+    let offlineMode = false;
 
-    const getInitialSession = async () => {
-      try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+    const showUser = (nextUser: User | null) => {
+      setUser(nextUser);
+      setRole(getRoleFromUser(nextUser));
+      setLoading(false);
+    };
 
-        if (mounted) {
-          const sessionUser = session?.user ?? null;
-          setUser(sessionUser);
-          setRole(getRoleFromUser(sessionUser));
-          setLoading(false);
-        }
-      } catch {
-        if (mounted) {
-          setLoading(false);
-        }
+    const applyOutcome = (outcome: SessionCheckOutcome) => {
+      if (!mounted) return;
+      offlineMode = outcome.kind === 'offline';
+      setOfflineReads(offlineMode);
+      switch (outcome.kind) {
+        case 'signed-in':
+          saveOfflineUser(getDeviceStorage(), outcome.user);
+          showUser(outcome.user);
+          break;
+        case 'offline':
+          showUser(outcome.user);
+          break;
+        case 'signed-out':
+          // The offline copy must not outlive the session, wherever it ended.
+          void clearOfflineCopy();
+          showUser(null);
+          break;
+        case 'unknown':
+          showUser(null);
+          break;
       }
     };
 
-    getInitialSession();
+    const checkSession = async (): Promise<SessionCheckOutcome> => {
+      const savedUser = readOfflineUser(getDeviceStorage());
+      try {
+        const {
+          data: { session },
+          error,
+        } = await supabase.auth.getSession();
+        return resolveSessionCheck({ sessionUser: session?.user ?? null, failed: error !== null, savedUser });
+      } catch {
+        return resolveSessionCheck({ sessionUser: null, failed: true, savedUser });
+      }
+    };
+
+    const getInitialSession = async () => {
+      const savedUser = readOfflineUser(getDeviceStorage());
+      // Offline, renewing an expired token retries for about 25 s: open with the saved user meanwhile.
+      const timer = savedUser
+        ? window.setTimeout(
+            () => {
+              if (!initialCheckDone) applyOutcome({ kind: 'offline', user: savedUser });
+            },
+            navigator.onLine ? SESSION_CHECK_TIMEOUT_MS : 0
+          )
+        : undefined;
+      const outcome = await checkSession();
+      initialCheckDone = true;
+      window.clearTimeout(timer);
+      applyOutcome(outcome);
+    };
+
+    void getInitialSession();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (mounted) {
-        const sessionUser = session?.user ?? null;
-        setUser(sessionUser);
-        setRole(getRoleFromUser(sessionUser));
-        setLoading(false);
-        if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
-          routerRef.current.refresh();
-        }
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if (session) {
+        applyOutcome({ kind: 'signed-in', user: session.user });
+      } else if (event === 'SIGNED_OUT') {
+        // Also covers a sign out from another tab.
+        applyOutcome({ kind: 'signed-out' });
+      } else if (initialCheckDone && !offlineMode) {
+        showUser(null);
+      }
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        routerRef.current.refresh();
       }
     });
+
+    // Back online: renew the session and leave offline mode, which reloads fresh data.
+    const handleOnline = () => {
+      if (!offlineMode) return;
+      void checkSession().then((outcome) => {
+        if (outcome.kind === 'signed-in' || outcome.kind === 'signed-out') applyOutcome(outcome);
+      });
+    };
+    window.addEventListener('online', handleOnline);
 
     return () => {
       mounted = false;
       subscription.unsubscribe();
+      window.removeEventListener('online', handleOnline);
     };
   }, []);
 
@@ -111,6 +175,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut();
+    if (!error) {
+      // The offline copy of the user's data must not outlive the session.
+      await clearOfflineCopy();
+    }
     return { error };
   }, []);
 

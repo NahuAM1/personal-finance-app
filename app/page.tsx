@@ -1,42 +1,18 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Dashboard } from '@/components/dashboard';
-import { ExpenseForm } from '@/components/expense-form';
-import { IncomeForm } from '@/components/income-form';
-import { CreditCardForm } from '@/components/credit-card-form';
-import { CreditPaymentFormNew } from '@/components/credit-payment-form-new';
-import { CreditCardOverviewNew } from '@/components/credit-card-overview-new';
-import { InvestmentForm } from '@/components/investment-form';
-import { InvestmentLiquidateForm } from '@/components/investment-liquidate-form';
-import { InvestmentsOverview } from '@/components/investments-overview';
-import { Market } from '@/components/market';
-import { ExpensePlans } from '@/components/expense-plans';
-import { Loans } from '@/components/loans';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { Dashboard, type QuickAction } from '@/components/dashboard';
+import { NewMovementSheet } from '@/components/new-movement/new-movement-sheet';
+import type { MovementKind } from '@/lib/new-movement/draft';
+import type { MovementChanges, MovementEditLock } from '@/lib/movement-edit';
+import { CuotasScreen } from '@/components/cuotas/cuotas-screen';
+import { InversionesScreen } from '@/components/investments/inversiones-screen';
 import { History } from '@/components/history';
 import { Services } from '@/components/services';
 import { Trips } from '@/components/trips/trips';
 import { NAVIGATE_TAB_EVENT, DATA_CHANGED_EVENT } from '@/lib/app-events';
 import { ReconversionProgress } from '@/components/currency/reconversion-progress';
-import {
-  BarChart3,
-  PlusCircle,
-  CreditCard,
-  PiggyBank,
-  ClipboardList,
-  TrendingUp,
-  Wallet,
-  Receipt,
-  Plane,
-} from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { AuthGuard } from '@/components/auth-guard';
 import * as api from '@/lib/database-api';
@@ -50,9 +26,7 @@ import { SideNav } from '@/components/app-shell/side-nav';
 import { MoreScreen } from '@/components/app-shell/more-screen';
 import { isAppTab, resolveStoredTab, type AppTab } from '@/components/app-shell/nav-items';
 import { useFormContext } from '@/contexts/form-context';
-import VoiceChat from '@/components/voice-chat';
 import { Loader } from '@/components/loader';
-import { AccessControl } from '@/components/access-control';
 import { AgentFloatingButton } from '@/components/agent/agent-floating-button';
 import { useAgentContext } from '@/contexts/agent-context';
 import { ChartPreferencesProvider } from '@/contexts/chart-preferences-context';
@@ -61,19 +35,11 @@ import { resolveRate } from '@/lib/currency/resolve-money';
 import { isSupportedCurrency } from '@/lib/currency/currencies';
 import { useCurrency } from '@/hooks/use-currency';
 
-/** Full-width segmented control that scrolls sideways when its options do not fit (360px phones). */
-const SCROLLABLE_TABS =
-  'flex w-full justify-start overflow-x-auto scrollbar-none [&>button]:w-auto [&>button]:flex-1 [&>button]:shrink-0';
-
-type InstallmentWithPurchase = CreditInstallment & {
-  credit_purchase: CreditPurchase;
-};
-
 function FinanceAppContent() {
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
   const { rateType, baseCurrency } = useCurrency();
   const { toast } = useToast();
-  const { setOnActionCompleted } = useAgentContext();
+  const { setOnActionCompleted, openReceiptScanner } = useAgentContext();
   const [loading, setLoading] = useState(true);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [expensePlans, setExpensePlans] = useState<ExpensePlan[]>([]);
@@ -84,12 +50,36 @@ function FinanceAppContent() {
   const [loanPayments, setLoanPayments] = useState<LoanPayment[]>([]);
   const [services, setServices] = useState<Service[]>([]);
 
-  const [activeTab, setActiveTab] = useState<AppTab>(() =>
-    typeof window !== 'undefined' ? resolveStoredTab(sessionStorage.getItem('activeTab')) : 'dashboard'
-  );
+  const [activeTab, setActiveTab] = useState<AppTab>(() => {
+    if (typeof window === 'undefined') return 'dashboard';
+    const stored = resolveStoredTab(sessionStorage.getItem('activeTab'));
+    return stored === 'expenses' ? 'dashboard' : stored;
+  });
+
+  // Nuevo / Editar movimiento sheet. `editingMovement` is cleared on the next open, not on close,
+  // so the title does not flip while the sheet animates out.
+  const [movementSheet, setMovementSheet] = useState<{ open: boolean; type: MovementKind }>({
+    open: false,
+    type: 'expense',
+  });
+  const [editingMovement, setEditingMovement] = useState<{
+    movement: Transaction;
+    lock: MovementEditLock | null;
+  } | null>(null);
+  // Bumped after every save so Movimientos (which loads its own list) refetches.
+  const [movementsVersion, setMovementsVersion] = useState(0);
+
+  const openNewMovement = (type: MovementKind = 'expense') => {
+    setEditingMovement(null);
+    setMovementSheet({ open: true, type });
+  };
 
   const handleTabChange = (value: string) => {
     if (!isAppTab(value)) return;
+    if (value === 'expenses') {
+      openNewMovement();
+      return;
+    }
     setActiveTab(value);
     sessionStorage.setItem('activeTab', value);
     // A new screen starts at the top, like a native app.
@@ -101,6 +91,10 @@ function FinanceAppContent() {
     const handler = (event: Event) => {
       const tab = (event as CustomEvent<string>).detail;
       if (typeof tab !== 'string' || !isAppTab(tab)) return;
+      if (tab === 'expenses') {
+        openNewMovement();
+        return;
+      }
       setActiveTab(tab);
       sessionStorage.setItem('activeTab', tab);
       window.scrollTo({ top: 0 });
@@ -178,9 +172,9 @@ function FinanceAppContent() {
       Transaction,
       'id' | 'user_id' | 'created_at' | 'updated_at'
     >
-  ) => {
+  ): Promise<boolean> => {
     if (!user) {
-      return;
+      return false;
     }
 
     try {
@@ -199,6 +193,7 @@ function FinanceAppContent() {
         title: 'Éxito',
         description: 'Transacción agregada correctamente',
       });
+      return true;
     } catch (error) {
       toast({
         title: 'Error',
@@ -208,7 +203,61 @@ function FinanceAppContent() {
             : 'No se pudo agregar la transacción',
         variant: 'destructive',
       });
+      return false;
     }
+  };
+
+  const createMovement = async (transaction: Parameters<typeof addTransaction>[0]) => {
+    const saved = await addTransaction(transaction);
+    if (saved) setMovementsVersion((version) => version + 1);
+    return saved;
+  };
+
+  const openEditMovement = async (movement: Transaction) => {
+    try {
+      const lock = await api.getMovementEditLock(movement);
+      setEditingMovement({ movement, lock });
+      setMovementSheet({ open: true, type: movement.type === 'income' ? 'income' : 'expense' });
+    } catch {
+      toast({
+        title: 'Error',
+        description: 'No se pudo abrir el movimiento. Revisá tu conexión e intentá de nuevo.',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  // Rejects on failure so the sheet stays open with the changes.
+  const updateMovement = async (id: string, changes: MovementChanges) => {
+    if (!user) throw new Error('No hay una sesión activa.');
+    try {
+      await api.updateMovement(id, user.id, changes);
+    } catch (error) {
+      toast({
+        title: 'Error',
+        description: error instanceof Error ? error.message : 'No se pudo actualizar el movimiento',
+        variant: 'destructive',
+      });
+      throw error;
+    }
+    toast({ title: 'Éxito', description: 'Movimiento actualizado' });
+    setMovementsVersion((version) => version + 1);
+    void loadData();
+  };
+
+  // Escanear ticket is Premium/Admin, like the receipt scanner itself.
+  const canScanReceipt = hasRole([USER_ROLES.PREMIUM, USER_ROLES.ADMIN]);
+
+  const handleQuickAction = (action: QuickAction) => {
+    if (action === 'scan-receipt') {
+      openReceiptScanner();
+      return;
+    }
+    if (action === 'pay-installment') {
+      handleTabChange('installments');
+      return;
+    }
+    openNewMovement(action);
   };
 
   const addCreditPurchase = async (data: {
@@ -818,201 +867,45 @@ function FinanceAppContent() {
               loans={loans}
               loanPayments={loanPayments}
               services={services}
+              onQuickAction={handleQuickAction}
+              canScanReceipt={canScanReceipt}
+              onNavigate={handleTabChange}
             />
           </TabsContent>
 
-          <TabsContent value='expenses'>
-            <AccessControl allowedRoles={[USER_ROLES.PREMIUM]}>
-              <VoiceChat onResponse={(data) => transcriptionHandler(data)} />
-            </AccessControl>
-            <div className='grid gap-6 md:grid-cols-2'>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Registrar Gasto</CardTitle>
-                  <CardDescription>
-                    Agrega un nuevo gasto a tu registro
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <ExpenseForm onSubmit={addTransaction} />
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Registrar Ingreso</CardTitle>
-                  <CardDescription>
-                    Agrega un nuevo ingreso a tu registro
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <IncomeForm onSubmit={addTransaction} />
-                </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-
           <TabsContent value='installments'>
-            <Tabs defaultValue='tarjetas' className='space-y-4'>
-              <div className='flex items-center justify-center'>
-                <TabsList className={SCROLLABLE_TABS}>
-                  <TabsTrigger value='tarjetas'>Tarjetas</TabsTrigger>
-                  <TabsTrigger value='prestamos'>Préstamos</TabsTrigger>
-                  <TabsTrigger value='planes'>Planes de Pago</TabsTrigger>
-                </TabsList>
-              </div>
-
-              <TabsContent value='tarjetas'>
-                <Tabs defaultValue='nueva' className='space-y-4'>
-                  <div className='flex items-center justify-center'>
-                    <TabsList className={SCROLLABLE_TABS}>
-                      <TabsTrigger value='nueva'>Nueva Compra</TabsTrigger>
-                      <TabsTrigger value='pagar'>Pagar Cuota</TabsTrigger>
-                      <TabsTrigger value='ver'>Ver Compras</TabsTrigger>
-                    </TabsList>
-                  </div>
-
-                  <TabsContent value='nueva'>
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>Nueva Compra con Tarjeta</CardTitle>
-                        <CardDescription>
-                          Registra una nueva compra en cuotas
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        <CreditCardForm onSubmit={addCreditPurchase} />
-                      </CardContent>
-                    </Card>
-                  </TabsContent>
-
-                  <TabsContent value='pagar'>
-                    <Card>
-                      <CardHeader>
-                        <CardTitle>Pagar Cuota Manualmente</CardTitle>
-                        <CardDescription>
-                          Selecciona y registra el pago de cuotas pendientes
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent>
-                        <CreditPaymentFormNew
-                          installments={creditInstallments
-                            .filter((inst) => !inst.paid)
-                            .map((inst): InstallmentWithPurchase | null => {
-                              const purchase = creditPurchases.find((p) => p.id === inst.credit_purchase_id);
-                              return purchase ? { ...inst, credit_purchase: purchase } : null;
-                            })
-                            .filter((x): x is InstallmentWithPurchase => x !== null)}
-                          onPayInstallment={payCreditInstallment}
-                          onPayInstallments={payCreditInstallments}
-                        />
-                      </CardContent>
-                    </Card>
-                  </TabsContent>
-
-                  <TabsContent value='ver'>
-                    <CreditCardOverviewNew
-                      purchases={creditPurchases}
-                      installments={creditInstallments}
-                      onDelete={deleteCreditPurchase}
-                      onUpdate={updateCreditPurchase}
-                      onPushForward={pushCreditPurchaseForward}
-                    />
-                  </TabsContent>
-                </Tabs>
-              </TabsContent>
-
-              <TabsContent value='prestamos'>
-                <Loans
-                  loans={loans}
-                  loanPayments={loanPayments}
-                  onAddLoan={addLoan}
-                  onPayLoanPayment={payLoanPayment}
-                  onDeleteLoan={deleteLoan}
-                  onUpdateLoan={updateLoan}
-                  onUpdateLoanPayment={updateLoanPayment}
-                  mode='loans'
-                />
-              </TabsContent>
-
-              <TabsContent value='planes'>
-                <Loans
-                  loans={loans}
-                  loanPayments={loanPayments}
-                  onAddLoan={addLoan}
-                  onPayLoanPayment={payLoanPayment}
-                  onDeleteLoan={deleteLoan}
-                  onUpdateLoan={updateLoan}
-                  onUpdateLoanPayment={updateLoanPayment}
-                  mode='payment_plans'
-                />
-              </TabsContent>
-            </Tabs>
+            <CuotasScreen
+              creditPurchases={creditPurchases}
+              creditInstallments={creditInstallments}
+              loans={loans}
+              loanPayments={loanPayments}
+              onAddCreditPurchase={addCreditPurchase}
+              onPayCreditInstallment={payCreditInstallment}
+              onPayCreditInstallments={payCreditInstallments}
+              onDeleteCreditPurchase={deleteCreditPurchase}
+              onUpdateCreditPurchase={updateCreditPurchase}
+              onPushCreditPurchaseForward={pushCreditPurchaseForward}
+              onAddLoan={addLoan}
+              onPayLoanPayment={payLoanPayment}
+              onDeleteLoan={deleteLoan}
+              onUpdateLoan={updateLoan}
+              onUpdateLoanPayment={updateLoanPayment}
+            />
           </TabsContent>
 
           <TabsContent value='growth'>
-            <Tabs defaultValue='nueva' className='space-y-4'>
-              <TabsList className={SCROLLABLE_TABS}>
-                <TabsTrigger value='nueva'>Nueva Inversión</TabsTrigger>
-                <TabsTrigger value='liquidar'>Liquidar</TabsTrigger>
-                <TabsTrigger value='ver'>Ver Inversiones</TabsTrigger>
-                <TabsTrigger value='mercado'>Mercado</TabsTrigger>
-                <TabsTrigger value='metas'>Metas de Ahorro</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value='nueva'>
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Registrar Nueva Inversión</CardTitle>
-                    <CardDescription>
-                      El dinero quedará congelado hasta que liquides la inversión
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <InvestmentForm onSubmit={addInvestment} />
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value='liquidar'>
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Liquidar Inversión</CardTitle>
-                    <CardDescription>
-                      Registra la liquidación y crea el ingreso automáticamente
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <InvestmentLiquidateForm
-                      investments={investments}
-                      onLiquidate={liquidateInvestment}
-                      onCurrencySale={sellCurrency}
-                    />
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value='ver'>
-                <InvestmentsOverview
-                  investments={investments}
-                  onDelete={deleteInvestment}
-                  onUpdate={updateInvestment}
-                />
-              </TabsContent>
-
-              <TabsContent value='mercado'>
-                <Market />
-              </TabsContent>
-
-              <TabsContent value='metas'>
-                <ExpensePlans
-                  expensePlans={expensePlans}
-                  onAddPlan={addExpensePlan}
-                  onUpdatePlan={updateExpensePlan}
-                  onDeletePlan={deleteExpensePlan}
-                />
-              </TabsContent>
-            </Tabs>
+            <InversionesScreen
+              investments={investments}
+              expensePlans={expensePlans}
+              onAddInvestment={addInvestment}
+              onLiquidateInvestment={liquidateInvestment}
+              onSellCurrency={sellCurrency}
+              onUpdateInvestment={updateInvestment}
+              onDeleteInvestment={deleteInvestment}
+              onAddPlan={addExpensePlan}
+              onUpdatePlan={updateExpensePlan}
+              onDeletePlan={deleteExpensePlan}
+            />
           </TabsContent>
 
           <TabsContent value='servicios'>
@@ -1024,7 +917,13 @@ function FinanceAppContent() {
           </TabsContent>
 
           <TabsContent value='history'>
-            <History onTransactionDeleted={loadData} investments={investments} />
+            <History
+              onTransactionDeleted={loadData}
+              investments={investments}
+              onAddMovement={() => openNewMovement()}
+              onEditMovement={openEditMovement}
+              refreshKey={movementsVersion}
+            />
           </TabsContent>
 
           <TabsContent value='more'>
@@ -1034,6 +933,16 @@ function FinanceAppContent() {
         </main>
       </div>
 
+      <NewMovementSheet
+        open={movementSheet.open}
+        onOpenChange={(open) => setMovementSheet((sheet) => ({ ...sheet, open }))}
+        initialType={movementSheet.type}
+        onSubmit={createMovement}
+        onTranscription={transcriptionHandler}
+        movement={editingMovement?.movement ?? null}
+        editLock={editingMovement?.lock ?? null}
+        onUpdate={updateMovement}
+      />
       <BottomNav activeTab={activeTab} onNavigate={handleTabChange} />
       <AgentFloatingButton />
     </div>

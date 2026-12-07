@@ -4,7 +4,15 @@ import { addMonths, format } from "date-fns"
 import type { Transaction, ExpensePlan, Card, CreditPurchase, CreditInstallment, Investment, Loan, LoanPayment, Ticket, TicketItem, Service, Database, OmitNew } from "@/types/database"
 import { buildServiceTransactionPayload, currentPeriodDueDate, pendingAutomaticServices } from "@/lib/services"
 import { computeLoanTotal, redistributeUnpaidInstallments } from "@/lib/loans"
-import { fetchAllTransactionsOrdered, recalculateAllBalances as recalculateAllBalancesWith } from "@/lib/balances"
+import { fetchAllTransactionsOrdered, recalculateAllBalances as recalculateAllBalancesWith, syncBalances } from "@/lib/balances"
+import {
+  buildMovementUpdate,
+  canEditMovement,
+  lockForLinks,
+  type MovementChanges,
+  type MovementEditLock,
+  type MovementLink,
+} from "@/lib/movement-edit"
 import { getUserSettingsStrict } from "@/lib/user-settings-api"
 import { resolveMoney } from "@/lib/currency/resolve-money"
 import { formatMoney } from "@/lib/currency/format"
@@ -442,6 +450,86 @@ export async function deleteCreditTransaction(transactionId: string, userId: str
   }
 
   console.log("Transaction deleted successfully")
+}
+
+/** Other tables that point at a movement; while any does, its amount, date and type belong to that module. */
+export async function getMovementLinks(
+  transaction: Pick<Transaction, "id" | "service_id" | "ticket_id" | "parent_transaction_id">
+): Promise<MovementLink[]> {
+  const links: MovementLink[] = []
+  if (transaction.service_id) links.push("service")
+  if (transaction.ticket_id) links.push("ticket")
+  if (transaction.parent_transaction_id) links.push("parent")
+
+  const head = { count: "exact" as const, head: true }
+  const [installments, investments, loans, loanPayments, tripExpenses] = await Promise.all([
+    supabase.from("credit_installments").select("id", head).eq("transaction_id", transaction.id),
+    supabase.from("investments").select("id", head).eq("transaction_id", transaction.id),
+    supabase.from("loans").select("id", head).eq("transaction_id", transaction.id),
+    supabase.from("loan_payments").select("id", head).eq("transaction_id", transaction.id),
+    supabase.from("trip_expenses").select("id", head).eq("transaction_id", transaction.id),
+  ])
+  const checks: [MovementLink, { count: number | null; error: unknown }][] = [
+    ["credit-installment", installments],
+    ["investment", investments],
+    ["loan", loans],
+    ["loan-payment", loanPayments],
+    ["trip-expense", tripExpenses],
+  ]
+  for (const [link, result] of checks) {
+    if (result.error) throw result.error
+    if ((result.count ?? 0) > 0) links.push(link)
+  }
+  return links
+}
+
+/** What the edit sheet may change for this movement (null: everything). */
+export async function getMovementEditLock(transaction: Transaction): Promise<MovementEditLock | null> {
+  return lockForLinks(await getMovementLinks(transaction))
+}
+
+/**
+ * Saves an edited income or expense. The lock is checked again here, never trusted from the UI.
+ * When the amount, type or date changed, the running balance of the later movements is rewritten.
+ */
+export async function updateMovement(transactionId: string, userId: string, changes: MovementChanges): Promise<Transaction> {
+  const { data: current, error: fetchError } = await supabase
+    .from("transactions")
+    .select("*")
+    .eq("id", transactionId)
+    .eq("user_id", userId)
+    .single()
+  if (fetchError) throw fetchError
+  if (!canEditMovement(current)) throw new Error("Este movimiento no se puede editar.")
+
+  const lock = lockForLinks(await getMovementLinks(current))
+  const update = buildMovementUpdate(changes, lock, current)
+
+  if (!lock) {
+    // Same guard as addTransaction: amounts must be in the stored base currency.
+    const settings = await getUserSettingsStrict(userId)
+    if (update.base_currency !== settings.base_currency) {
+      throw new Error("La moneda base cambió. Recargá la página e intentá de nuevo.")
+    }
+  }
+
+  const { data: saved, error: updateError } = await supabase
+    .from("transactions")
+    .update(update)
+    .eq("id", transactionId)
+    .eq("user_id", userId)
+    .select()
+    .single()
+  if (updateError) throw updateError
+
+  // Rewrite the running balances from the earlier of the old and new dates on. It runs on every
+  // unlocked save (it only writes rows that are off), so retrying a save whose sync failed repairs it.
+  if (!lock && update.date) {
+    const fromDate = update.date < current.date ? update.date : current.date
+    await syncBalances(userId, supabase, fromDate)
+  }
+
+  return saved
 }
 
 export async function deleteTransaction(transactionId: string, userId: string): Promise<void> {
