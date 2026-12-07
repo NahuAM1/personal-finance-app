@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -12,13 +13,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import { format, differenceInDays } from 'date-fns';
 import type { Investment, OmitNew } from '@/types/database';
 import { TrendingUp, RefreshCw } from 'lucide-react';
@@ -296,20 +290,21 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
   };
 
   return (
-    <div className='space-y-6'>
-      <Card className='bg-green-50 dark:bg-green-950 border-green-200 dark:border-green-800'>
-        <CardHeader>
-          <CardTitle className='text-green-800 dark:text-green-200'>
-            ¿Cómo funciona?
-          </CardTitle>
-          <CardDescription>
-            Registra una inversión y el dinero quedará "congelado" hasta que la liquides.
-            Al liquidar, se creará automáticamente un ingreso con el capital + ganancias.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+    <form
+      onSubmit={handleSubmit}
+      className='grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] lg:items-start'
+    >
+      <div className='rounded-md border border-brand-border bg-brand-soft p-4 lg:col-start-2 lg:row-start-1'>
+        <div className='text-title text-foreground'>
+          ¿Cómo funciona?
+        </div>
+        <p className='mt-1 text-sm text-muted-foreground'>
+          Registra una inversión y el dinero quedará "congelado" hasta que la liquides.
+          Al liquidar, se creará automáticamente un ingreso con el capital + ganancias.
+        </p>
+      </div>
 
-      <form onSubmit={handleSubmit} className='space-y-4'>
+      <div className='min-w-0 space-y-4 lg:col-start-1 lg:row-span-2 lg:row-start-1'>
         <div className='space-y-2'>
           <Label htmlFor='investment-description'>Descripción</Label>
           <Textarea
@@ -344,7 +339,7 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
             <div className='space-y-2'>
               <Label htmlFor='crypto-select'>Criptomoneda</Label>
               {loadingCrypto ? (
-                <div className='flex items-center gap-2 text-sm text-gray-500 py-2'>
+                <div className='flex min-h-11 items-center gap-2 text-sm text-muted-foreground'>
                   <RefreshCw className='h-4 w-4 animate-spin' aria-hidden='true' />
                   Cargando criptomonedas...
                 </div>
@@ -356,16 +351,16 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
                   <SelectContent>
                     {cryptoOptions.map((crypto) => (
                       <SelectItem key={crypto.instrumentId} value={crypto.name}>
-                        <div className='flex items-center gap-2'>
+                        <div className='flex min-w-0 items-center gap-2'>
                           <img
                             src={crypto.iconUrl}
                             alt={crypto.displayName}
-                            className='w-5 h-5 rounded-full'
+                            className='h-5 w-5 shrink-0 rounded-full'
                           />
                           <span>{crypto.name}</span>
-                          <span className='text-gray-500'>- {crypto.displayName}</span>
-                          <span className='text-xs text-gray-400 tabular-nums'>
-                            US${'\u00A0'}{crypto.price.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                          <span className='truncate text-muted-foreground'>- {crypto.displayName}</span>
+                          <span className='text-label text-subtle tabular-nums'>
+                            US${' '}{crypto.price.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                           </span>
                         </div>
                       </SelectItem>
@@ -379,12 +374,9 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
               <div className='grid gap-4 md:grid-cols-2'>
                 <div className='space-y-2'>
                   <Label htmlFor='crypto-price-usd'>Precio USD (referencia)</Label>
-                  <Input
+                  <NumericInput
                     id='crypto-price-usd'
                     name='crypto-price-usd'
-                    type='number'
-                    inputMode='decimal'
-                    step='0.01'
                     value={cryptoPriceUsd}
                     onChange={(e) => {
                       setCryptoPriceUsd(e.target.value);
@@ -401,12 +393,9 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
 
                 <div className='space-y-2'>
                   <Label htmlFor='crypto-price-ars'>Precio en {baseCurrency} (editable)</Label>
-                  <Input
+                  <NumericInput
                     id='crypto-price-ars'
                     name='crypto-price-ars'
-                    type='number'
-                    inputMode='decimal'
-                    step='0.01'
                     value={exchangeRate}
                     onChange={(e) => {
                       setExchangeRate(e.target.value);
@@ -465,12 +454,9 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
           {holdsForeign ? (
             <div className='min-w-0 space-y-2'>
               <Label htmlFor='investment-amount'>Monto a Invertir ({baseCurrency})</Label>
-              <Input
+              <NumericInput
                 id='investment-amount'
                 name='investment-amount'
-                type='number'
-                inputMode='decimal'
-                step='0.01'
                 placeholder='0.00'
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -492,12 +478,9 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
 
           <div className='space-y-2'>
             <Label htmlFor='annual-rate'>TNA % (opcional)</Label>
-            <Input
+            <NumericInput
               id='annual-rate'
               name='annual-rate'
-              type='number'
-              inputMode='decimal'
-              step='0.01'
               placeholder='45.00'
               value={annualRate}
               onChange={(e) => setAnnualRate(e.target.value)}
@@ -530,127 +513,118 @@ export function InvestmentForm({ onSubmit }: InvestmentFormProps) {
             />
           </div>
         </div>
+      </div>
 
+      {/* Summary panel: preview and submit; a side column on desktop */}
+      <div className='space-y-4 lg:col-start-2 lg:row-start-2'>
         {isCurrencyPurchase && amount && exchangeRate && Number.parseFloat(exchangeRate) > 0 && (
-          <Card className='bg-emerald-50 dark:bg-emerald-950 border-emerald-200 dark:border-emerald-800'>
-            <CardContent className='pt-6'>
-              <div className='space-y-3'>
-                <div className='flex items-center justify-between text-sm'>
-                  <span className='text-emerald-700 dark:text-emerald-300'>Monto en {baseCurrency}:</span>
-                  <span className='font-semibold text-emerald-900 dark:text-emerald-100 tabular-nums'>
-                    {formatCurrency(Number.parseFloat(amount), baseCurrency)}
-                  </span>
-                </div>
+          <div className='space-y-3 rounded-md bg-muted p-4'>
+            <div className='flex items-center justify-between gap-3 text-sm'>
+              <span className='text-muted-foreground'>Monto en {baseCurrency}:</span>
+              <span className='font-semibold text-foreground tabular-nums'>
+                {formatCurrency(Number.parseFloat(amount), baseCurrency)}
+              </span>
+            </div>
 
-                <div className='flex items-center justify-between text-sm'>
-                  <span className='text-emerald-700 dark:text-emerald-300'>Tipo de cambio:</span>
-                  <span className='font-semibold text-emerald-900 dark:text-emerald-100 tabular-nums'>
-                    {formatCurrency(Number.parseFloat(exchangeRate), baseCurrency)}
-                  </span>
-                </div>
+            <div className='flex items-center justify-between gap-3 text-sm'>
+              <span className='text-muted-foreground'>Tipo de cambio:</span>
+              <span className='font-semibold text-foreground tabular-nums'>
+                {formatCurrency(Number.parseFloat(exchangeRate), baseCurrency)}
+              </span>
+            </div>
 
-                <div className='pt-3 border-t border-emerald-200 dark:border-emerald-800'>
-                  <div className='flex items-center justify-between'>
-                    <span className='text-sm font-semibold text-emerald-700 dark:text-emerald-300'>
-                      {currency ? `Unidades de ${currency}:` : 'Unidades de divisa:'}
-                    </span>
-                    <span className='text-xl font-bold text-emerald-900 dark:text-emerald-100 tabular-nums'>
-                      {(Number.parseFloat(amount) / Number.parseFloat(exchangeRate)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
+            <div className='border-t pt-3'>
+              <div className='flex items-center justify-between gap-3'>
+                <span className='text-sm font-semibold text-muted-foreground'>
+                  {currency ? `Unidades de ${currency}:` : 'Unidades de divisa:'}
+                </span>
+                <span className='text-headline-sm text-foreground tabular-nums'>
+                  {(Number.parseFloat(amount) / Number.parseFloat(exchangeRate)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         )}
 
         {isCrypto && selectedCrypto && amount && exchangeRate && Number.parseFloat(exchangeRate) > 0 && (
-          <Card className='bg-orange-50 dark:bg-orange-950 border-orange-200 dark:border-orange-800'>
-            <CardContent className='pt-6'>
-              <div className='space-y-3'>
-                <div className='flex items-center justify-between text-sm'>
-                  <span className='text-orange-700 dark:text-orange-300'>Monto en {baseCurrency}:</span>
-                  <span className='font-semibold text-orange-900 dark:text-orange-100 tabular-nums'>
-                    {formatCurrency(Number.parseFloat(amount), baseCurrency)}
-                  </span>
-                </div>
+          <div className='space-y-3 rounded-md bg-muted p-4'>
+            <div className='flex items-center justify-between gap-3 text-sm'>
+              <span className='text-muted-foreground'>Monto en {baseCurrency}:</span>
+              <span className='font-semibold text-foreground tabular-nums'>
+                {formatCurrency(Number.parseFloat(amount), baseCurrency)}
+              </span>
+            </div>
 
-                <div className='flex items-center justify-between text-sm'>
-                  <span className='text-orange-700 dark:text-orange-300'>Precio por {selectedCrypto}:</span>
-                  <span className='font-semibold text-orange-900 dark:text-orange-100 tabular-nums'>
-                    {formatCurrency(Number.parseFloat(exchangeRate), baseCurrency)}
-                  </span>
-                </div>
+            <div className='flex items-center justify-between gap-3 text-sm'>
+              <span className='text-muted-foreground'>Precio por {selectedCrypto}:</span>
+              <span className='font-semibold text-foreground tabular-nums'>
+                {formatCurrency(Number.parseFloat(exchangeRate), baseCurrency)}
+              </span>
+            </div>
 
-                {baseCurrency === 'ARS' && dolarCCL > 0 && (
-                  <div className='flex items-center justify-between text-sm'>
-                    <span className='text-orange-700 dark:text-orange-300'>Dólar CCL usado:</span>
-                    <span className='font-semibold text-orange-900 dark:text-orange-100 tabular-nums'>
-                      {formatCurrency(dolarCCL, 'ARS')}
-                    </span>
-                  </div>
-                )}
-
-                <div className='pt-3 border-t border-orange-200 dark:border-orange-800'>
-                  <div className='flex items-center justify-between'>
-                    <span className='text-sm font-semibold text-orange-700 dark:text-orange-300'>
-                      Unidades de {selectedCrypto}:
-                    </span>
-                    <span className='text-xl font-bold text-orange-900 dark:text-orange-100 tabular-nums'>
-                      {(Number.parseFloat(amount) / Number.parseFloat(exchangeRate)).toLocaleString('en-US', { minimumFractionDigits: 6, maximumFractionDigits: 8 })}
-                    </span>
-                  </div>
-                </div>
+            {baseCurrency === 'ARS' && dolarCCL > 0 && (
+              <div className='flex items-center justify-between gap-3 text-sm'>
+                <span className='text-muted-foreground'>Dólar CCL usado:</span>
+                <span className='font-semibold text-foreground tabular-nums'>
+                  {formatCurrency(dolarCCL, 'ARS')}
+                </span>
               </div>
-            </CardContent>
-          </Card>
+            )}
+
+            <div className='border-t pt-3'>
+              <div className='flex items-center justify-between gap-3'>
+                <span className='text-sm font-semibold text-muted-foreground'>
+                  Unidades de {selectedCrypto}:
+                </span>
+                <span className='text-headline-sm text-foreground tabular-nums'>
+                  {(Number.parseFloat(amount) / Number.parseFloat(exchangeRate)).toLocaleString('en-US', { minimumFractionDigits: 6, maximumFractionDigits: 8 })}
+                </span>
+              </div>
+            </div>
+          </div>
         )}
 
         {!isCurrencyPurchase && !isCrypto && estimatedReturn > 0 && (
-          <Card className='bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800'>
-            <CardContent className='pt-6'>
-              <div className='space-y-3'>
-                <div className='flex items-center justify-between text-sm'>
-                  <span className='text-blue-700 dark:text-blue-300'>Capital invertido:</span>
-                  <span className='font-semibold text-blue-900 dark:text-blue-100 tabular-nums'>
-                    {formatCurrency(Number.parseFloat(amount), baseCurrency)}
-                  </span>
-                </div>
+          <div className='space-y-3 rounded-md bg-muted p-4'>
+            <div className='flex items-center justify-between gap-3 text-sm'>
+              <span className='text-muted-foreground'>Capital invertido:</span>
+              <span className='font-semibold text-foreground tabular-nums'>
+                {formatCurrency(Number.parseFloat(amount), baseCurrency)}
+              </span>
+            </div>
 
-                <div className='flex items-center justify-between text-sm'>
-                  <span className='text-blue-700 dark:text-blue-300'>Ganancia estimada:</span>
-                  <span className='font-semibold text-green-600 dark:text-green-400 tabular-nums'>
-                    +{formatCurrency(estimatedReturn, previewCurrency)}
-                  </span>
-                </div>
+            <div className='flex items-center justify-between gap-3 text-sm'>
+              <span className='text-muted-foreground'>Ganancia estimada:</span>
+              <span className='font-semibold text-success tabular-nums'>
+                +{formatCurrency(estimatedReturn, previewCurrency)}
+              </span>
+            </div>
 
-                <div className='pt-3 border-t border-blue-200 dark:border-blue-800'>
-                  <div className='flex items-center justify-between'>
-                    <span className='text-sm font-semibold text-blue-700 dark:text-blue-300 flex items-center gap-1'>
-                      <TrendingUp className='h-4 w-4' aria-hidden="true" />
-                      Total al vencimiento:
-                    </span>
-                    <span className='text-xl font-bold text-blue-900 dark:text-blue-100 tabular-nums'>
-                      {formatCurrency(totalReturn, previewCurrency)}
-                    </span>
-                  </div>
-                </div>
-
-                {maturityDate && startDate && (
-                  <div className='text-xs text-blue-600 dark:text-blue-400 text-center'>
-                    Plazo: {differenceInDays(new Date(maturityDate), new Date(startDate))} días
-                  </div>
-                )}
+            <div className='border-t pt-3'>
+              <div className='flex items-center justify-between gap-3'>
+                <span className='flex items-center gap-1 text-sm font-semibold text-muted-foreground'>
+                  <TrendingUp className='h-4 w-4' aria-hidden="true" />
+                  Total al vencimiento:
+                </span>
+                <span className='text-headline-sm text-foreground tabular-nums'>
+                  {formatCurrency(totalReturn, previewCurrency)}
+                </span>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+
+            {maturityDate && startDate && (
+              <div className='text-center text-label text-muted-foreground'>
+                Plazo: {differenceInDays(new Date(maturityDate), new Date(startDate))} días
+              </div>
+            )}
+          </div>
         )}
 
-        <Button type='submit' className='w-full bg-green-600 hover:bg-green-700'>
-          <TrendingUp className='h-4 w-4 mr-2' aria-hidden="true" />
+        <Button type='submit' size='lg' className='w-full'>
+          <TrendingUp className='h-4 w-4' aria-hidden="true" />
           Registrar Inversión
         </Button>
-      </form>
-    </div>
+      </div>
+    </form>
   );
 }

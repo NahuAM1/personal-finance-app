@@ -3,6 +3,7 @@
 import { useState, useMemo } from 'react';
 import { useTransactions } from '@/hooks/use-transactions';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import {
   Card,
   CardContent,
@@ -10,7 +11,15 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  ArrowDownLeft,
+  ArrowUpRight,
+  CreditCard,
+  Receipt,
+} from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
@@ -43,9 +52,11 @@ export function History({ onTransactionDeleted, investments = [] }: HistoryProps
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
+  type HistoryTransaction = (typeof transactions)[number];
+
   const groupedTransactions = useMemo(() => {
     const groups: Record<string, typeof transactions> = {};
-    
+
     transactions
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       .forEach((transaction) => {
@@ -55,7 +66,7 @@ export function History({ onTransactionDeleted, investments = [] }: HistoryProps
         }
         groups[date].push(transaction);
       });
-    
+
     return Object.entries(groups).sort(([a], [b]) => b.localeCompare(a));
   }, [transactions]);
 
@@ -102,24 +113,131 @@ export function History({ onTransactionDeleted, investments = [] }: HistoryProps
       case 'expense':
         return 'Gasto';
       case 'credit':
-        return 'Cr�dito';
+        return 'Crédito';
       default:
         return type;
     }
   };
 
+  // Amount color: income is positive (success), expenses and credit stay neutral.
   const getTypeColor = (type: string) => {
     switch (type) {
       case 'income':
-        return 'text-green-600';
+        return 'text-success';
       case 'expense':
-        return 'text-red-600';
       case 'credit':
-        return 'text-blue-600';
+        return 'text-foreground';
       default:
         return '';
     }
   };
+
+  const getTypeIcon = (type: string) => {
+    switch (type) {
+      case 'income':
+        return ArrowDownLeft;
+      case 'credit':
+        return CreditCard;
+      default:
+        return ArrowUpRight;
+    }
+  };
+
+  const getTypeIconCircle = (type: string) =>
+    type === 'income' ? 'bg-brand-soft text-primary' : 'bg-muted text-foreground';
+
+  // Sum of the investments that were active at the transaction date
+  const getActiveInvestmentsAt = (date: string) => {
+    const transactionDate = new Date(date);
+    return investments
+      .filter((inv) => {
+        const invStartDate = new Date(inv.start_date);
+        const invEndDate = inv.liquidation_date ? new Date(inv.liquidation_date) : new Date();
+        return invStartDate <= transactionDate && transactionDate <= invEndDate && !inv.is_liquidated;
+      })
+      .reduce((sum, inv) => sum + inv.amount, 0);
+  };
+
+  const renderTypeIcon = (type: string) => {
+    const TypeIcon = getTypeIcon(type);
+    return (
+      <span
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${getTypeIconCircle(type)}`}
+      >
+        <TypeIcon className='h-5 w-5' aria-hidden='true' />
+      </span>
+    );
+  };
+
+  // Balance Total and liquid balance (Balance Total - active investments at that point)
+  const renderBalances = (transaction: HistoryTransaction) => {
+    if (transaction.balance_total === null) {
+      return (
+        <span className='italic text-subtle'>
+          Balances no disponibles (transacción legacy)
+        </span>
+      );
+    }
+
+    const liquidBalanceAtTransaction =
+      transaction.balance_total - getActiveInvestmentsAt(transaction.date);
+
+    return (
+      <>
+        <span>
+          Balance Total:{' '}
+          <span
+            className={`font-medium tabular-nums ${
+              transaction.balance_total >= 0 ? 'text-success' : 'text-destructive'
+            }`}
+          >
+            {formatCurrency(transaction.balance_total)}
+          </span>
+        </span>
+        <span>•</span>
+        <span>
+          Balance Líquido:{' '}
+          <span
+            className={`font-medium tabular-nums ${
+              liquidBalanceAtTransaction >= 0 ? 'text-info' : 'text-destructive'
+            }`}
+          >
+            {formatCurrency(liquidBalanceAtTransaction)}
+          </span>
+        </span>
+      </>
+    );
+  };
+
+  const renderAmount = (transaction: HistoryTransaction) => (
+    <>
+      <span
+        className={`block whitespace-nowrap text-title-sm tabular-nums ${getTypeColor(
+          transaction.type
+        )}`}
+      >
+        {transaction.type === 'expense' || transaction.type === 'credit' ? '-' : '+'}{' '}
+        {formatCurrency(transaction.amount)}
+      </span>
+      <OriginalAmount
+        originalAmount={transaction.original_amount}
+        currency={transaction.currency}
+        className='text-right'
+      />
+    </>
+  );
+
+  const renderDeleteButton = (transaction: HistoryTransaction) => (
+    <Button
+      variant='ghost'
+      size='icon'
+      onClick={() => openDeleteDialog(transaction.id)}
+      className='shrink-0 text-destructive hover:bg-error-container hover:text-error-on-container'
+      aria-label='Eliminar transacción'
+    >
+      <Trash2 className='h-4 w-4' aria-hidden="true" />
+    </Button>
+  );
 
   if (loading) {
     return (
@@ -137,7 +255,7 @@ export function History({ onTransactionDeleted, investments = [] }: HistoryProps
       <Card>
         <CardHeader>
           <CardTitle>Historial de Transacciones</CardTitle>
-          <CardDescription className='text-red-600'>{error}</CardDescription>
+          <CardDescription className='text-destructive'>{error}</CardDescription>
         </CardHeader>
       </Card>
     );
@@ -145,169 +263,173 @@ export function History({ onTransactionDeleted, investments = [] }: HistoryProps
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Historial de Transacciones</CardTitle>
-          <CardDescription>
+      <div className='flex flex-col gap-4'>
+        <div className='flex flex-col gap-1 px-1'>
+          <h2 className='text-headline text-foreground'>Historial de Transacciones</h2>
+          <p className='text-sm text-muted-foreground'>
             {transactions.length === 0
               ? 'No hay transacciones registradas'
               : `${transactions.length} transacciones encontradas`}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className='space-y-6'>
+          </p>
+        </div>
+
+        {groupedTransactions.length === 0 && (
+          <Card>
+            <CardContent className='flex flex-col items-center gap-3 py-10 text-center sm:py-12'>
+              <span className='flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground'>
+                <Receipt className='h-6 w-6' aria-hidden='true' />
+              </span>
+              <p className='text-title text-foreground'>No hay transacciones registradas</p>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Mobile: day groups with list rows */}
+        {groupedTransactions.length > 0 && (
+          <div className='flex flex-col gap-4 md:hidden'>
             {paginatedGroups.map(([dateKey, dayTransactions]) => (
-              <div key={dateKey} className='space-y-3'>
-                <div className='flex items-center gap-4'>
-                  <div className='h-px bg-gray-200 flex-1'></div>
-                  <h3 className='font-semibold text-gray-700 px-4 py-2 bg-gray-50 rounded-lg'>
-                    {format(parseISO(dateKey), "d 'de' MMMM 'de' yyyy", { locale: es })}
-                  </h3>
-                  <div className='h-px bg-gray-200 flex-1'></div>
-                </div>
-                
-                <div className='space-y-2'>
-                  {dayTransactions.map((transaction) => {
-                    // Calculate liquid balance (Balance Total - Active Investments at that point)
-                    const transactionDate = new Date(transaction.date);
-                    const activeInvestmentsAtTransaction = investments
-                      .filter((inv) => {
-                        const invStartDate = new Date(inv.start_date);
-                        const invEndDate = inv.liquidation_date ? new Date(inv.liquidation_date) : new Date();
-                        return invStartDate <= transactionDate && transactionDate <= invEndDate && !inv.is_liquidated;
-                      })
-                      .reduce((sum, inv) => sum + inv.amount, 0);
+              <section key={dateKey} className='flex flex-col gap-2'>
+                <h3 className='px-1 text-title-sm text-foreground'>
+                  {format(parseISO(dateKey), "d 'de' MMMM 'de' yyyy", { locale: es })}
+                </h3>
 
-                    const liquidBalanceAtTransaction = transaction.balance_total !== null
-                      ? transaction.balance_total - activeInvestmentsAtTransaction
-                      : null;
-
-                    return (
-                      <div
-                        key={transaction.id}
-                        className='flex items-center justify-between gap-3 p-4 border rounded-lg hover:bg-gray-50 overflow-hidden'
-                      >
-                        <div className='flex-1 min-w-0'>
-                          <div className='flex items-center gap-2'>
-                            <span
-                              className={`font-semibold ${getTypeColor(
-                                transaction.type
-                              )}`}
-                            >
-                              {getTypeLabel(transaction.type)}
-                            </span>
-                            <span className='text-gray-500'>|</span>
-                            <span className='text-sm text-gray-600'>
-                              {transaction.category}
-                            </span>
-                          </div>
-                          <p className='text-sm text-gray-700 mt-1 break-words'>
-                            {transaction.description}
-                          </p>
-                          {transaction.installments && (
-                            <p className='text-xs text-gray-500 mt-1'>
-                              Cuota {transaction.current_installment} de{' '}
-                              {transaction.installments}
+                <Card className='overflow-hidden'>
+                  <ul className='divide-y'>
+                    {dayTransactions.map((transaction) => (
+                      <li key={transaction.id} className='min-h-14 px-4 py-3'>
+                        <div className='flex items-center gap-3'>
+                          {renderTypeIcon(transaction.type)}
+                          <div className='min-w-0 flex-1'>
+                            <p className='break-words text-title-sm text-foreground'>
+                              {transaction.description}
                             </p>
-                          )}
-                          <div className='text-xs text-gray-500 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1'>
-                            {transaction.balance_total !== null ? (
-                              <>
-                                <span>
-                                  Balance Total:{' '}
-                                  <span className={`font-medium ${
-                                    transaction.balance_total >= 0 ? 'text-green-600' : 'text-red-600'
-                                  }`}>
-                                    {formatCurrency(transaction.balance_total)}
-                                  </span>
-                                </span>
-                                <span>•</span>
-                                <span>
-                                  Balance Líquido:{' '}
-                                  <span className={`font-medium ${
-                                    liquidBalanceAtTransaction! >= 0 ? 'text-blue-600' : 'text-red-600'
-                                  }`}>
-                                    {formatCurrency(liquidBalanceAtTransaction!)}
-                                  </span>
-                                </span>
-                              </>
-                            ) : (
-                              <span className='text-gray-400 dark:text-gray-600 italic'>
-                                Balances no disponibles (transacción legacy)
-                              </span>
+                            <p className='break-words text-label text-muted-foreground'>
+                              {getTypeLabel(transaction.type)} · {transaction.category}
+                            </p>
+                            {transaction.installments && (
+                              <p className='text-label text-muted-foreground'>
+                                Cuota {transaction.current_installment} de{' '}
+                                {transaction.installments}
+                              </p>
                             )}
                           </div>
+                          <div className='shrink-0 text-right'>{renderAmount(transaction)}</div>
                         </div>
-                        <div className='flex items-center gap-2 flex-shrink-0'>
-                          <span
-                            className={`font-bold text-lg whitespace-nowrap text-right ${getTypeColor(
-                              transaction.type
-                            )}`}
-                          >
-                            {transaction.type === 'expense' || transaction.type === 'credit' ? '-' : '+'}{' '}
-                            {formatCurrency(transaction.amount)}
-                            <OriginalAmount
-                              originalAmount={transaction.original_amount}
-                              currency={transaction.currency}
-                              className='text-right'
-                            />
-                          </span>
-                          <Button
-                            variant='ghost'
-                            size='icon'
-                            onClick={() => openDeleteDialog(transaction.id)}
-                            className='text-red-600 hover:text-red-700 hover:bg-red-50'
-                            aria-label='Eliminar transacción'
-                          >
-                            <Trash2 className='h-4 w-4' aria-hidden="true" />
-                          </Button>
+                        <div className='mt-1 flex items-center justify-between gap-2 pl-[3.25rem]'>
+                          <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-label text-muted-foreground'>
+                            {renderBalances(transaction)}
+                          </div>
+                          {renderDeleteButton(transaction)}
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              </section>
             ))}
-            
-            {groupedTransactions.length === 0 && (
-              <div className='text-center text-gray-500 py-8'>
-                No hay transacciones registradas
-              </div>
-            )}
           </div>
-          
-          {totalPages > 1 && (
-            <div className='flex items-center justify-between mt-6 pt-4 border-t'>
-              <div className='text-sm text-gray-600'>
-                Página {currentPage} de {totalPages}
-              </div>
-              <div className='flex items-center gap-2'>
-                <Button
-                  variant='outline'
-                  size='sm'
-                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                  disabled={currentPage === 1}
-                  aria-label='Página anterior'
-                >
-                  <ChevronLeft className='h-4 w-4 mr-1' aria-hidden="true" />
-                  Anterior
-                </Button>
-                <Button
-                  variant='outline'
-                  size='sm'
-                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                  disabled={currentPage === totalPages}
-                  aria-label='Página siguiente'
-                >
-                  Siguiente
-                  <ChevronRight className='h-4 w-4 ml-1' aria-hidden="true" />
-                </Button>
-              </div>
+        )}
+
+        {/* Desktop: the same rows as a table */}
+        {groupedTransactions.length > 0 && (
+          <Card className='hidden overflow-hidden md:block'>
+            <div className='overflow-x-auto'>
+              <table className='w-full text-sm'>
+                <thead>
+                  <tr className='border-b bg-muted/50'>
+                    <th scope='col' className='h-11 whitespace-nowrap px-4 text-left text-label text-muted-foreground'>
+                      Fecha
+                    </th>
+                    <th scope='col' className='h-11 px-4 text-left text-label text-muted-foreground'>
+                      Descripción
+                    </th>
+                    <th scope='col' className='h-11 px-4 text-left text-label text-muted-foreground'>
+                      Categoría
+                    </th>
+                    <th scope='col' className='h-11 px-4 text-right text-label text-muted-foreground'>
+                      Monto
+                    </th>
+                    <th scope='col' className='h-11 px-4 text-right text-label text-muted-foreground'>
+                      Acciones
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className='divide-y'>
+                  {paginatedGroups.flatMap(([dateKey, dayTransactions]) =>
+                    dayTransactions.map((transaction) => (
+                      <tr key={transaction.id} className='transition-colors hover:bg-muted/50'>
+                        <td className='whitespace-nowrap px-4 py-3 align-middle tabular-nums text-muted-foreground'>
+                          {format(parseISO(dateKey), 'd MMM yyyy', { locale: es })}
+                        </td>
+                        <td className='px-4 py-3 align-middle'>
+                          <div className='flex items-center gap-3'>
+                            {renderTypeIcon(transaction.type)}
+                            <div className='min-w-0'>
+                              <p className='break-words text-title-sm text-foreground'>
+                                {transaction.description}
+                              </p>
+                              <p className='text-label text-muted-foreground'>
+                                {getTypeLabel(transaction.type)}
+                                {transaction.installments && (
+                                  <>
+                                    {' · '}Cuota {transaction.current_installment} de{' '}
+                                    {transaction.installments}
+                                  </>
+                                )}
+                              </p>
+                              <div className='mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-label text-muted-foreground'>
+                                {renderBalances(transaction)}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className='px-4 py-3 align-middle'>
+                          <Badge variant='secondary'>{transaction.category}</Badge>
+                        </td>
+                        <td className='px-4 py-3 text-right align-middle'>
+                          {renderAmount(transaction)}
+                        </td>
+                        <td className='px-2 py-1.5 text-right align-middle'>
+                          {renderDeleteButton(transaction)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
-          )}
-        </CardContent>
-      </Card>
-      
+          </Card>
+        )}
+
+        {totalPages > 1 && (
+          <div className='flex items-center justify-between gap-3 px-1'>
+            <p className='text-label text-muted-foreground tabular-nums'>
+              Página {currentPage} de {totalPages}
+            </p>
+            <div className='flex items-center gap-2'>
+              <Button
+                variant='outline'
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                disabled={currentPage === 1}
+                aria-label='Página anterior'
+              >
+                <ChevronLeft className='h-4 w-4' aria-hidden="true" />
+                Anterior
+              </Button>
+              <Button
+                variant='outline'
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                disabled={currentPage === totalPages}
+                aria-label='Página siguiente'
+              >
+                Siguiente
+                <ChevronRight className='h-4 w-4' aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -318,7 +440,10 @@ export function History({ onTransactionDeleted, investments = [] }: HistoryProps
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-red-600 hover:bg-red-700">
+            <AlertDialogAction
+              onClick={handleDelete}
+              className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+            >
               Eliminar
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
@@ -39,10 +40,7 @@ import {
   Calendar,
   Trash2,
   CheckCircle2,
-  Clock,
   DollarSign,
-  Percent,
-  User,
   Pencil,
 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
@@ -58,6 +56,7 @@ import { parseDecimal } from '@/lib/currency/money-input';
 import { toast } from 'sonner';
 import { EditLoanDialog, EditLoanPaymentDialog } from '@/components/loan-edit-dialogs';
 import { OriginalAmount } from '@/components/currency/original-amount';
+import { cn } from '@/lib/utils';
 
 interface LoansProps {
   loans: Loan[];
@@ -95,6 +94,25 @@ const initialFormState: NewLoanForm = {
   startDate: new Date().toISOString().split('T')[0],
   dueDate: '',
 };
+
+// Lets the three inner tab labels wrap on narrow phones instead of overflowing.
+const tabTriggerClass = 'whitespace-normal px-2 text-center leading-tight sm:whitespace-nowrap sm:px-3';
+
+interface SummaryTileProps {
+  label: string;
+  value: React.ReactNode;
+  valueClassName?: string;
+  className?: string;
+}
+
+function SummaryTile({ label, value, valueClassName = 'text-foreground', className }: SummaryTileProps): React.JSX.Element {
+  return (
+    <Card className={cn('min-w-0 p-4', className)}>
+      <p className='text-label text-muted-foreground'>{label}</p>
+      <p className={cn('mt-1 break-words text-headline-sm tabular-nums lg:text-headline', valueClassName)}>{value}</p>
+    </Card>
+  );
+}
 
 export function Loans({
   loans,
@@ -251,68 +269,50 @@ export function Loans({
 
   return (
     <div className='space-y-6'>
+      {filteredLoans.length > 0 && (
+        <section className='space-y-3'>
+          <h2 className='text-headline-sm text-foreground'>
+            {isPaymentPlanMode ? 'Resumen de Planes de Pago' : 'Resumen de Prestamos'}
+          </h2>
+          <div className='grid grid-cols-2 gap-3 lg:grid-cols-3'>
+            {isPaymentPlanMode ? (
+              <>
+                <SummaryTile label='Total Comprometido' value={formatCurrency(totalPaymentPlans)} />
+                <SummaryTile label='Cuotas Pendientes' value={unpaidPayments.length} />
+              </>
+            ) : (
+              <>
+                <SummaryTile
+                  label='Prestado (por cobrar)'
+                  value={formatCurrency(totalGiven)}
+                  valueClassName='text-success'
+                />
+                <SummaryTile label='Recibido (por pagar)' value={formatCurrency(totalReceived)} />
+                <SummaryTile
+                  label='Pagos Pendientes'
+                  value={unpaidPayments.length}
+                  className='col-span-2 lg:col-span-1'
+                />
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
       <Tabs defaultValue='nuevo' className='space-y-4'>
         <div className='flex items-center justify-center'>
-          <TabsList>
-            <TabsTrigger value='nuevo'>{isPaymentPlanMode ? 'Nuevo Plan' : 'Nuevo Prestamo'}</TabsTrigger>
-            <TabsTrigger value='pagos'>{isPaymentPlanMode ? 'Cuotas Pendientes' : 'Pagos Pendientes'}</TabsTrigger>
-            <TabsTrigger value='ver'>{isPaymentPlanMode ? 'Mis Planes' : 'Mis Prestamos'}</TabsTrigger>
+          <TabsList className='grid w-full grid-cols-3 sm:inline-flex sm:w-auto'>
+            <TabsTrigger value='nuevo' className={tabTriggerClass}>
+              {isPaymentPlanMode ? 'Nuevo Plan' : 'Nuevo Prestamo'}
+            </TabsTrigger>
+            <TabsTrigger value='pagos' className={tabTriggerClass}>
+              {isPaymentPlanMode ? 'Cuotas Pendientes' : 'Pagos Pendientes'}
+            </TabsTrigger>
+            <TabsTrigger value='ver' className={tabTriggerClass}>
+              {isPaymentPlanMode ? 'Mis Planes' : 'Mis Prestamos'}
+            </TabsTrigger>
           </TabsList>
         </div>
-
-        {filteredLoans.length > 0 && (
-          <Card className='bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/30 border-amber-200 dark:border-amber-800'>
-            <CardHeader>
-              <CardTitle className='flex items-center gap-2'>
-                <div className='p-2 bg-amber-100 dark:bg-amber-900 rounded-lg'>
-                  <ArrowLeftRight className='h-5 w-5 text-amber-600 dark:text-amber-400' aria-hidden="true" />
-                </div>
-                {isPaymentPlanMode ? 'Resumen de Planes de Pago' : 'Resumen de Prestamos'}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className={`grid gap-4 ${isPaymentPlanMode ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
-                {isPaymentPlanMode ? (
-                  <>
-                    <div className='text-center p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                      <div className='text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums'>
-                        {formatCurrency(totalPaymentPlans)}
-                      </div>
-                      <div className='text-sm text-gray-600 dark:text-gray-400'>Total Comprometido</div>
-                    </div>
-                    <div className='text-center p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                      <div className='text-2xl font-bold text-cyan-600 dark:text-cyan-400 tabular-nums'>
-                        {unpaidPayments.length}
-                      </div>
-                      <div className='text-sm text-gray-600 dark:text-gray-400'>Cuotas Pendientes</div>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className='text-center p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                      <div className='text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums'>
-                        {formatCurrency(totalGiven)}
-                      </div>
-                      <div className='text-sm text-gray-600 dark:text-gray-400'>Prestado (por cobrar)</div>
-                    </div>
-                    <div className='text-center p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                      <div className='text-2xl font-bold text-orange-600 dark:text-orange-400 tabular-nums'>
-                        {formatCurrency(totalReceived)}
-                      </div>
-                      <div className='text-sm text-gray-600 dark:text-gray-400'>Recibido (por pagar)</div>
-                    </div>
-                    <div className='text-center p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                      <div className='text-2xl font-bold text-cyan-600 dark:text-cyan-400 tabular-nums'>
-                        {unpaidPayments.length}
-                      </div>
-                      <div className='text-sm text-gray-600 dark:text-gray-400'>Pagos Pendientes</div>
-                    </div>
-                  </>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        )}
 
         <TabsContent value='nuevo'>
           <Card>
@@ -325,9 +325,9 @@ export function Loans({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleSubmit} className='space-y-4'>
+              <form onSubmit={handleSubmit} className='grid gap-4 md:grid-cols-2'>
                 {!isPaymentPlanMode && (
-                  <div className='space-y-2'>
+                  <div className='min-w-0 space-y-2'>
                     <Label>Tipo de Prestamo</Label>
                     <Select
                       value={form.loanType}
@@ -340,13 +340,13 @@ export function Loans({
                       <SelectContent>
                         <SelectItem value='given'>
                           <div className='flex items-center gap-2'>
-                            <ArrowUpRight className='h-4 w-4 text-red-500' />
+                            <ArrowUpRight className='h-4 w-4 text-success' />
                             Prestado (di plata)
                           </div>
                         </SelectItem>
                         <SelectItem value='received'>
                           <div className='flex items-center gap-2'>
-                            <ArrowDownLeft className='h-4 w-4 text-green-500' />
+                            <ArrowDownLeft className='h-4 w-4 text-foreground' />
                             Recibido (me prestaron)
                           </div>
                         </SelectItem>
@@ -355,7 +355,7 @@ export function Loans({
                   </div>
                 )}
 
-                <div className='space-y-2'>
+                <div className='min-w-0 space-y-2'>
                   <Label htmlFor='counterparty'>
                     {isPaymentPlanMode
                       ? 'Vendedor / Institución'
@@ -370,7 +370,7 @@ export function Loans({
                   />
                 </div>
 
-                <div className='space-y-2'>
+                <div className={cn('min-w-0 space-y-2', !isPaymentPlanMode && 'md:col-span-2')}>
                   <Label htmlFor='loan-description'>Descripcion</Label>
                   <Input
                     id='loan-description'
@@ -381,7 +381,7 @@ export function Loans({
                   />
                 </div>
 
-                <div className='grid gap-4 md:grid-cols-2'>
+                <div className='grid min-w-0 gap-4 md:col-span-2 md:grid-cols-2'>
                   <AmountWithCurrencyInput
                     idPrefix='principal'
                     label='Monto Principal'
@@ -390,17 +390,14 @@ export function Loans({
                     date={form.startDate}
                   />
 
-                  <div className='space-y-2'>
+                  <div className='min-w-0 space-y-2'>
                     <Label htmlFor='interest-rate'>Tasa de Interes (%)</Label>
-                    <Input
+                    <NumericInput
                       id='interest-rate'
-                      type='number'
-                      inputMode='decimal'
                       placeholder='0'
                       value={form.interestRate}
                       onChange={(e) => setForm({ ...form, interestRate: e.target.value })}
                       min={0}
-                      step='0.01'
                       autoComplete='off'
                       className='tabular-nums'
                     />
@@ -408,18 +405,16 @@ export function Loans({
                 </div>
 
                 {totalAmount > 0 && (
-                  <div className='p-3 bg-amber-50 dark:bg-amber-950/30 rounded-lg border border-amber-200 dark:border-amber-800'>
-                    <div className='flex items-center justify-between'>
-                      <span className='text-sm text-amber-700 dark:text-amber-300'>Monto Total (con interes):</span>
-                      <span className='font-bold text-amber-800 dark:text-amber-200 tabular-nums'>
-                        {formatCurrency(roundAmount(totalAmount), loanCurrency)}
-                      </span>
-                    </div>
+                  <div className='flex items-center justify-between gap-3 rounded-md bg-muted px-4 py-3 md:col-span-2'>
+                    <span className='text-sm text-muted-foreground'>Monto Total (con interes):</span>
+                    <span className='text-title tabular-nums text-foreground'>
+                      {formatCurrency(roundAmount(totalAmount), loanCurrency)}
+                    </span>
                   </div>
                 )}
 
                 {!isPaymentPlanMode && (
-                  <div className='space-y-2'>
+                  <div className='min-w-0 space-y-2'>
                     <Label>Modo de Pago</Label>
                     <Select
                       value={form.paymentMode}
@@ -438,27 +433,33 @@ export function Loans({
                 )}
 
                 {(form.paymentMode === 'installments' || isPaymentPlanMode) && (
-                  <div className='space-y-2'>
+                  <div className={cn('min-w-0 space-y-2', isPaymentPlanMode && 'md:col-span-2')}>
                     <Label htmlFor='installments-count'>Cantidad de Cuotas</Label>
                     {isPaymentPlanMode && (
-                      <div className='flex flex-wrap gap-2 mb-2'>
-                        {[12, 24, 36, 48, 60].map((count) => (
-                          <Button
-                            key={count}
-                            type='button'
-                            variant={form.installmentsCount === String(count) ? 'default' : 'outline'}
-                            size='sm'
-                            onClick={() => setForm({ ...form, installmentsCount: String(count) })}
-                          >
-                            {count} cuotas
-                          </Button>
-                        ))}
+                      <div className='flex flex-wrap gap-2 pb-1'>
+                        {[12, 24, 36, 48, 60].map((count) => {
+                          const isSelected = form.installmentsCount === String(count);
+                          return (
+                            <Button
+                              key={count}
+                              type='button'
+                              variant={isSelected ? 'secondary' : 'outline'}
+                              size='sm'
+                              className={cn(
+                                'h-9 rounded-full px-3 text-label',
+                                !isSelected && 'border-border text-foreground hover:bg-muted'
+                              )}
+                              onClick={() => setForm({ ...form, installmentsCount: String(count) })}
+                            >
+                              {count} cuotas
+                            </Button>
+                          );
+                        })}
                       </div>
                     )}
-                    <Input
+                    <NumericInput
+                      decimals={false}
                       id='installments-count'
-                      type='number'
-                      inputMode='numeric'
                       placeholder='1'
                       value={form.installmentsCount}
                       onChange={(e) => setForm({ ...form, installmentsCount: e.target.value })}
@@ -468,15 +469,15 @@ export function Loans({
                       className='tabular-nums'
                     />
                     {paymentPerInstallment > 0 && (
-                      <p className='text-sm text-gray-500 tabular-nums'>
+                      <p className='text-sm text-muted-foreground tabular-nums'>
                         Cuota mensual: {formatCurrency(roundAmount(paymentPerInstallment), loanCurrency)}
                       </p>
                     )}
                   </div>
                 )}
 
-                <div className='grid gap-4 md:grid-cols-2'>
-                  <div className='space-y-2'>
+                <div className='grid min-w-0 gap-4 md:col-span-2 md:grid-cols-2'>
+                  <div className='min-w-0 space-y-2'>
                     <Label htmlFor='start-date'>Fecha de Inicio</Label>
                     <Input
                       id='start-date'
@@ -487,7 +488,7 @@ export function Loans({
                     />
                   </div>
 
-                  <div className='space-y-2'>
+                  <div className='min-w-0 space-y-2'>
                     <Label htmlFor='due-date'>Fecha de Vencimiento (opcional)</Label>
                     <Input
                       id='due-date'
@@ -498,7 +499,12 @@ export function Loans({
                   </div>
                 </div>
 
-                <Button type='submit' className='w-full' disabled={!form.loanType || !form.counterpartyName || !principalMoney.amount || !form.paymentMode}>
+                <Button
+                  type='submit'
+                  size='lg'
+                  className='w-full md:col-span-2'
+                  disabled={!form.loanType || !form.counterpartyName || !principalMoney.amount || !form.paymentMode}
+                >
                   {isPaymentPlanMode ? 'Registrar Plan de Pago' : 'Registrar Prestamo'}
                 </Button>
               </form>
@@ -516,104 +522,105 @@ export function Loans({
                   : 'Cuotas y pagos pendientes de todos tus prestamos activos'}
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className='p-0 sm:p-0'>
               {unpaidPayments.length === 0 ? (
-                <div className='text-center py-8'>
-                  <CheckCircle2 className='h-12 w-12 text-green-400 mx-auto mb-3' aria-hidden="true" />
-                  <p className='text-gray-500'>No hay pagos pendientes</p>
+                <div className='flex flex-col items-center gap-3 border-t px-4 py-10 text-center'>
+                  <div className='flex h-12 w-12 items-center justify-center rounded-full bg-muted'>
+                    <CheckCircle2 className='h-6 w-6 text-success' aria-hidden="true" />
+                  </div>
+                  <p className='text-title text-foreground'>No hay pagos pendientes</p>
                 </div>
               ) : (
-                <div className='space-y-3'>
+                <ul className='divide-y border-t'>
                   {unpaidPayments.map((payment) => {
                     const isOverdue = new Date(payment.due_date) < new Date();
                     const isGiven = payment.loan.loan_type === 'given';
                     const isPlan = payment.loan.loan_type === 'payment_plan';
 
                     return (
-                      <div
+                      <li
                         key={payment.id}
-                        className={`flex items-center justify-between p-4 rounded-lg border ${
-                          isOverdue
-                            ? 'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30'
-                            : 'border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800'
-                        }`}
+                        className='flex min-h-14 flex-wrap items-center gap-x-3 gap-y-3 px-4 py-3 sm:px-5 md:flex-nowrap'
                       >
-                        <div className='flex items-center gap-3'>
-                          <div className={`p-2 rounded-lg ${
-                            isPlan ? 'bg-purple-100 dark:bg-purple-900' :
-                            isGiven ? 'bg-blue-100 dark:bg-blue-900' : 'bg-orange-100 dark:bg-orange-900'
-                          }`}>
-                            {isPlan ? (
-                              <DollarSign className='h-4 w-4 text-purple-600 dark:text-purple-400' />
-                            ) : isGiven ? (
-                              <ArrowDownLeft className='h-4 w-4 text-blue-600 dark:text-blue-400' />
-                            ) : (
-                              <ArrowUpRight className='h-4 w-4 text-orange-600 dark:text-orange-400' />
+                        <div className={cn(
+                          'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
+                          isPlan ? 'bg-brand-soft text-primary' : isGiven ? 'bg-brand-soft text-success' : 'bg-muted text-foreground'
+                        )}>
+                          {isPlan ? (
+                            <DollarSign className='h-5 w-5' />
+                          ) : isGiven ? (
+                            <ArrowDownLeft className='h-5 w-5' />
+                          ) : (
+                            <ArrowUpRight className='h-5 w-5' />
+                          )}
+                        </div>
+                        <div className='min-w-0 flex-1'>
+                          <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1'>
+                            <span className='min-w-0 truncate text-title-sm text-foreground'>
+                              {payment.loan.counterparty_name}
+                            </span>
+                            {!isPlan && (
+                              <Badge variant={isGiven ? 'default' : 'secondary'}>
+                                {isGiven ? 'Por cobrar' : 'Por pagar'}
+                              </Badge>
                             )}
                           </div>
-                          <div>
-                            <div className='font-medium flex items-center gap-2'>
-                              <User className='h-3 w-3' aria-hidden="true" />
-                              {payment.loan.counterparty_name}
-                              {!isPlan && (
-                                <Badge variant={isGiven ? 'default' : 'secondary'} className='text-xs'>
-                                  {isGiven ? 'Por cobrar' : 'Por pagar'}
-                                </Badge>
-                              )}
-                            </div>
-                            <div className='text-sm text-gray-500'>
-                              {payment.loan.description} - Cuota {payment.payment_number}/{payment.loan.installments_count}
-                            </div>
-                            <div className='text-xs text-gray-400 flex items-center gap-1 mt-1'>
-                              <Calendar className='h-3 w-3' aria-hidden="true" />
-                              Vence: {format(parseISO(payment.due_date), 'dd MMM yyyy', { locale: es })}
-                              {isOverdue && <Badge variant='destructive' className='text-xs ml-1'>Vencido</Badge>}
-                            </div>
+                          <div className='truncate text-label text-muted-foreground'>
+                            {payment.loan.description} - Cuota {payment.payment_number}/{payment.loan.installments_count}
+                          </div>
+                          <div className={cn(
+                            'mt-1 flex flex-wrap items-center gap-1 text-label',
+                            isOverdue ? 'text-destructive' : 'text-muted-foreground'
+                          )}>
+                            <Calendar className='h-3 w-3' aria-hidden="true" />
+                            Vence: {format(parseISO(payment.due_date), 'dd MMM yyyy', { locale: es })}
+                            {isOverdue && <Badge variant='destructive' className='ml-1'>Vencido</Badge>}
                           </div>
                         </div>
-                        <div className='flex items-center gap-3'>
-                          <span className='font-bold tabular-nums text-right'>
-                            {formatCurrency(payment.amount)}
-                            <OriginalAmount originalAmount={payment.original_amount} currency={payment.currency} className='text-right' />
-                          </span>
+                        <span className={cn(
+                          'shrink-0 text-right text-title-sm tabular-nums',
+                          isGiven ? 'text-success' : isOverdue ? 'text-destructive' : 'text-foreground'
+                        )}>
+                          {formatCurrency(payment.amount)}
+                          <OriginalAmount originalAmount={payment.original_amount} currency={payment.currency} className='text-right' />
+                        </span>
+                        <div className='flex w-full shrink-0 items-center justify-end gap-2 md:w-auto'>
                           <Button
                             variant='ghost'
-                            size='sm'
-                            className='px-2'
+                            size='icon'
                             onClick={() => setEditingPayment(payment)}
                             aria-label={`Editar cuota ${payment.payment_number}`}
                           >
                             <Pencil className='h-4 w-4' aria-hidden='true' />
                           </Button>
-                          <Button
-                            size='sm'
-                            onClick={() => setConfirmPayment(payment)}
-                          >
+                          <Button onClick={() => setConfirmPayment(payment)}>
                             {isPlan ? 'Pagar Cuota' : isGiven ? 'Cobrar' : 'Pagar'}
                           </Button>
                         </div>
-                      </div>
+                      </li>
                     );
                   })}
-                </div>
+                </ul>
               )}
 
               {paidPayments.length > 0 && (
-                <div className='mt-6'>
-                  <h4 className='text-sm font-medium text-gray-400 mb-3'>Cuotas Pagadas</h4>
-                  <div className='space-y-2'>
+                <div className='border-t'>
+                  <h4 className='px-4 pb-2 pt-4 text-label text-muted-foreground sm:px-5'>Cuotas Pagadas</h4>
+                  <ul className='divide-y border-t'>
                     {paidPayments.map((payment) => (
-                      <div
+                      <li
                         key={payment.id}
-                        className='flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-gray-900 opacity-60'
+                        className='flex min-h-14 items-center justify-between gap-3 px-4 py-2 sm:px-5'
                       >
-                        <div className='flex items-center gap-3'>
-                          <CheckCircle2 className='h-4 w-4 text-green-400 flex-shrink-0' aria-hidden="true" />
-                          <div>
-                            <div className='text-sm text-gray-500'>
+                        <div className='flex min-w-0 items-center gap-3'>
+                          <div className='flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary'>
+                            <CheckCircle2 className='h-4 w-4' aria-hidden="true" />
+                          </div>
+                          <div className='min-w-0'>
+                            <div className='truncate text-sm text-foreground'>
                               {payment.loan.counterparty_name} - {payment.loan.description}
                             </div>
-                            <div className='text-xs text-gray-400'>
+                            <div className='text-label text-muted-foreground'>
                               Cuota {payment.payment_number}/{payment.loan.installments_count}
                               {payment.paid_date && (
                                 <> - Pagada el {format(parseISO(payment.paid_date), 'dd MMM yyyy', { locale: es })}</>
@@ -621,23 +628,22 @@ export function Loans({
                             </div>
                           </div>
                         </div>
-                        <div className='flex items-center gap-1'>
-                          <span className='text-sm text-gray-400 tabular-nums'>
+                        <div className='flex shrink-0 items-center gap-1'>
+                          <span className='text-sm text-muted-foreground tabular-nums'>
                             {formatCurrency(payment.amount)}
                           </span>
                           <Button
                             variant='ghost'
-                            size='sm'
-                            className='px-2'
+                            size='icon'
                             onClick={() => setEditingPayment(payment)}
                             aria-label={`Editar cuota ${payment.payment_number}`}
                           >
                             <Pencil className='h-3.5 w-3.5' aria-hidden='true' />
                           </Button>
                         </div>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 </div>
               )}
             </CardContent>
@@ -648,12 +654,14 @@ export function Loans({
           <div className='space-y-4'>
             {filteredLoans.length === 0 ? (
               <Card>
-                <CardContent className='text-center py-12'>
-                  <ArrowLeftRight className='h-16 w-16 text-gray-400 mx-auto mb-4' aria-hidden="true" />
-                  <h3 className='text-xl font-medium text-gray-900 dark:text-gray-100 mb-2'>
+                <CardContent className='flex flex-col items-center gap-3 py-12 text-center sm:py-12'>
+                  <div className='flex h-14 w-14 items-center justify-center rounded-full bg-muted'>
+                    <ArrowLeftRight className='h-7 w-7 text-muted-foreground' aria-hidden="true" />
+                  </div>
+                  <h3 className='text-title text-foreground'>
                     {isPaymentPlanMode ? 'No tienes planes de pago registrados' : 'No tienes prestamos registrados'}
                   </h3>
-                  <p className='text-gray-600 dark:text-gray-400 max-w-md mx-auto'>
+                  <p className='max-w-md text-sm text-muted-foreground'>
                     {isPaymentPlanMode
                       ? 'Registra planes de pago para hacer seguimiento de tus cuotas mensuales'
                       : 'Registra prestamos dados o recibidos para hacer seguimiento de tus deudas y cobros'}
@@ -671,57 +679,43 @@ export function Loans({
                   const isCompleted = loan.status === 'completed';
 
                   return (
-                    <Card
-                      key={loan.id}
-                      className={`hover:shadow-lg transition-all duration-300 ${
-                        isCompleted
-                          ? 'border-green-200 dark:border-green-800 opacity-75'
-                          : isPlan
-                            ? 'hover:border-purple-200 dark:hover:border-purple-800'
-                            : isGiven
-                              ? 'hover:border-blue-200 dark:hover:border-blue-800'
-                              : 'hover:border-orange-200 dark:hover:border-orange-800'
-                      }`}
-                    >
+                    <Card key={loan.id} className='min-w-0'>
                       <CardHeader>
-                        <div className='flex items-start justify-between'>
-                          <div className='flex items-center gap-3'>
-                            <div className={`p-2 rounded-xl ${
-                              isPlan
-                                ? 'bg-gradient-to-br from-purple-100 to-violet-100 dark:from-purple-900 dark:to-violet-900'
-                                : isGiven
-                                  ? 'bg-gradient-to-br from-blue-100 to-cyan-100 dark:from-blue-900 dark:to-cyan-900'
-                                  : 'bg-gradient-to-br from-orange-100 to-amber-100 dark:from-orange-900 dark:to-amber-900'
-                            }`}>
+                        <div className='flex items-start justify-between gap-3'>
+                          <div className='flex min-w-0 items-center gap-3'>
+                            <div className={cn(
+                              'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
+                              isPlan ? 'bg-brand-soft text-primary' : isGiven ? 'bg-brand-soft text-success' : 'bg-muted text-foreground'
+                            )}>
                               {isPlan ? (
-                                <DollarSign className='h-5 w-5 text-purple-600 dark:text-purple-400' />
+                                <DollarSign className='h-5 w-5' />
                               ) : isGiven ? (
-                                <ArrowUpRight className='h-5 w-5 text-blue-600 dark:text-blue-400' />
+                                <ArrowUpRight className='h-5 w-5' />
                               ) : (
-                                <ArrowDownLeft className='h-5 w-5 text-orange-600 dark:text-orange-400' />
+                                <ArrowDownLeft className='h-5 w-5' />
                               )}
                             </div>
-                            <div>
-                              <CardTitle className='text-lg flex items-center gap-2'>
+                            <div className='min-w-0'>
+                              <CardTitle className='truncate'>
                                 {loan.counterparty_name}
                               </CardTitle>
-                              <CardDescription>{loan.description}</CardDescription>
+                              <CardDescription className='truncate'>{loan.description}</CardDescription>
                             </div>
                           </div>
-                          <div className='flex flex-col items-end gap-1'>
+                          <div className='flex shrink-0 flex-col items-end gap-1'>
                             {!isPlan && (
                               <Badge variant={isGiven ? 'default' : 'secondary'}>
                                 {isGiven ? 'Prestado' : 'Recibido'}
                               </Badge>
                             )}
                             {isPlan && (
-                              <Badge variant='outline' className='text-purple-600 border-purple-300'>
+                              <Badge variant='outline'>
                                 Plan de Pago
                               </Badge>
                             )}
                             {isCompleted && (
-                              <Badge variant='outline' className='text-green-600 border-green-300'>
-                                <CheckCircle2 className='h-3 w-3 mr-1' />
+                              <Badge variant='success'>
+                                <CheckCircle2 className='h-3 w-3' />
                                 Completado
                               </Badge>
                             )}
@@ -729,51 +723,39 @@ export function Loans({
                         </div>
                       </CardHeader>
                       <CardContent className='space-y-4'>
-                        <div className='grid grid-cols-2 gap-3 text-sm'>
-                          <div className='flex items-center gap-2'>
-                            <DollarSign className='h-4 w-4 text-gray-400' aria-hidden="true" />
-                            <div>
-                              <div className='text-gray-500'>Capital</div>
-                              <div className='font-medium tabular-nums'>{formatCurrency(loan.principal_amount)}</div>
-                            </div>
+                        <div className='grid grid-cols-2 gap-3 border-t pt-4'>
+                          <div className='min-w-0'>
+                            <div className='text-label text-muted-foreground'>Capital</div>
+                            <div className='text-title-sm tabular-nums text-foreground'>{formatCurrency(loan.principal_amount)}</div>
                           </div>
                           {loan.interest_rate > 0 && (
-                            <div className='flex items-center gap-2'>
-                              <Percent className='h-4 w-4 text-gray-400' aria-hidden="true" />
-                              <div>
-                                <div className='text-gray-500'>Interes</div>
-                                <div className='font-medium tabular-nums'>{loan.interest_rate}%</div>
-                              </div>
+                            <div className='min-w-0'>
+                              <div className='text-label text-muted-foreground'>Interes</div>
+                              <div className='text-title-sm tabular-nums text-foreground'>{loan.interest_rate}%</div>
                             </div>
                           )}
-                          <div className='flex items-center gap-2'>
-                            <DollarSign className='h-4 w-4 text-gray-400' aria-hidden="true" />
-                            <div>
-                              <div className='text-gray-500'>Total</div>
-                              <div className='font-bold tabular-nums'>
-                                {formatCurrency(loan.total_amount)}
-                                <OriginalAmount originalAmount={loan.original_amount} currency={loan.currency} />
-                              </div>
+                          <div className='min-w-0'>
+                            <div className='text-label text-muted-foreground'>Total</div>
+                            <div className={cn('text-title-sm tabular-nums', isGiven ? 'text-success' : 'text-foreground')}>
+                              {formatCurrency(loan.total_amount)}
+                              <OriginalAmount originalAmount={loan.original_amount} currency={loan.currency} />
                             </div>
                           </div>
-                          <div className='flex items-center gap-2'>
-                            <Clock className='h-4 w-4 text-gray-400' aria-hidden="true" />
-                            <div>
-                              <div className='text-gray-500'>Cuotas</div>
-                              <div className='font-medium tabular-nums'>{paidCount}/{loan.installments_count}</div>
-                            </div>
+                          <div className='min-w-0'>
+                            <div className='text-label text-muted-foreground'>Cuotas</div>
+                            <div className='text-title-sm tabular-nums text-foreground'>{paidCount}/{loan.installments_count}</div>
                           </div>
                         </div>
 
-                        <div>
-                          <div className='flex justify-between text-sm mb-2 tabular-nums'>
-                            <span className='font-medium'>{formatCurrency(paidAmount)}</span>
-                            <span className='text-gray-600'>{formatCurrency(loan.total_amount)}</span>
+                        <div className='space-y-2'>
+                          <div className='flex justify-between gap-3 text-sm tabular-nums'>
+                            <span className='font-medium text-foreground'>{formatCurrency(paidAmount)}</span>
+                            <span className='text-muted-foreground'>{formatCurrency(loan.total_amount)}</span>
                           </div>
-                          <Progress value={progress} className='h-2' />
+                          <Progress value={progress} />
                         </div>
 
-                        <div className='flex items-center justify-between text-xs text-gray-500'>
+                        <div className='flex flex-wrap items-center justify-between gap-2 text-label text-muted-foreground'>
                           <span className='flex items-center gap-1'>
                             <Calendar className='h-3 w-3' aria-hidden="true" />
                             Inicio: {format(parseISO(loan.start_date), 'dd MMM yyyy', { locale: es })}
@@ -786,24 +768,22 @@ export function Loans({
                           )}
                         </div>
 
-                        <div className='flex gap-2'>
+                        <div className='flex gap-2 border-t pt-3'>
                           <Button
                             variant='ghost'
-                            size='sm'
                             className='flex-1'
                             onClick={() => setEditingLoan(loan)}
                           >
-                            <Pencil className='h-4 w-4 mr-2' aria-hidden='true' />
+                            <Pencil className='h-4 w-4' aria-hidden='true' />
                             Editar
                           </Button>
                           {!isCompleted && (
                             <Button
                               variant='ghost'
-                              size='sm'
-                              className='flex-1 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30'
+                              className='flex-1 text-destructive hover:bg-error-container hover:text-error-on-container'
                               onClick={() => onDeleteLoan(loan.id)}
                             >
-                              <Trash2 className='h-4 w-4 mr-2' aria-hidden="true" />
+                              <Trash2 className='h-4 w-4' aria-hidden="true" />
                               Eliminar
                             </Button>
                           )}

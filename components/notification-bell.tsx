@@ -52,12 +52,12 @@ export function NotificationBell(): React.JSX.Element {
         <Button
           variant='ghost'
           size='icon'
-          className='relative h-10 w-10 rounded-full shrink-0'
+          className='relative shrink-0 [&_svg]:size-5'
           aria-label={unreadCount > 0 ? `Notificaciones (${unreadCount} sin leer)` : 'Notificaciones'}
         >
-          <Bell className='h-5 w-5 text-[#466E45]' />
+          <Bell aria-hidden='true' />
           {unreadCount > 0 && (
-            <span className='absolute -top-0.5 -right-0.5 min-w-[1.25rem] h-5 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums'>
+            <span className='absolute right-1 top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground tabular-nums ring-2 ring-background'>
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           )}
@@ -67,27 +67,30 @@ export function NotificationBell(): React.JSX.Element {
         align='end'
         className='w-96 max-w-[calc(100vw-2rem)] p-0'
       >
-        <div className='flex items-center justify-between gap-2 px-3 py-2'>
+        <div className='flex min-h-12 items-center justify-between gap-2 px-4 py-2'>
           <DropdownMenuLabel className='p-0 text-sm font-semibold'>Notificaciones</DropdownMenuLabel>
           {unreadCount > 0 && (
             <Button
               variant='ghost'
               size='sm'
-              className='h-7 px-2 text-xs text-emerald-700 dark:text-emerald-300'
+              className='-mr-2 px-2 text-primary'
               onClick={() => markAllRead()}
             >
-              <CheckCheck className='h-3.5 w-3.5 mr-1' />
+              <CheckCheck aria-hidden='true' />
               Marcar todas como leídas
             </Button>
           )}
         </div>
         <DropdownMenuSeparator className='m-0' />
         {notifications.length === 0 ? (
-          <p className='px-3 py-8 text-center text-sm text-muted-foreground'>
-            No tenés notificaciones
-          </p>
+          <div className='flex flex-col items-center gap-2 px-4 py-8 text-center'>
+            <span className='flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground'>
+              <Bell className='h-5 w-5' aria-hidden='true' />
+            </span>
+            <p className='text-sm text-muted-foreground'>No tenés notificaciones</p>
+          </div>
         ) : (
-          <ul className='max-h-[60vh] overflow-y-auto divide-y divide-emerald-50 dark:divide-emerald-950'>
+          <ul className='max-h-[60vh] divide-y overflow-y-auto'>
             {notifications.map((notification) => {
               const renderActions = ACTION_RENDERERS[notification.type];
               const unread = !notification.read_at;
@@ -95,14 +98,14 @@ export function NotificationBell(): React.JSX.Element {
                 <li
                   key={notification.id}
                   className={cn(
-                    'px-3 py-3 text-sm',
-                    unread && 'bg-emerald-50/60 dark:bg-emerald-950/30'
+                    'px-4 py-3 text-sm',
+                    unread && 'bg-brand-soft/50'
                   )}
                   onClick={() => { if (unread && !renderActions) markRead(notification.id); }}
                 >
                   <div className='flex items-start gap-2 min-w-0'>
                     {unread && (
-                      <span className='mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-500' aria-hidden='true' />
+                      <span className='mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary' aria-hidden='true' />
                     )}
                     <div className='min-w-0 flex-1'>
                       <p className='font-medium break-words'>{notification.title}</p>

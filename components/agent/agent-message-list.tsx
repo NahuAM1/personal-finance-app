@@ -20,9 +20,9 @@ export function AgentMessageList({ messages }: AgentMessageListProps) {
 
   if (messages.length === 0) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-2 text-gray-400 dark:text-gray-500 text-sm p-4">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-4 text-sm text-muted-foreground">
         {status === 'executing' || status === 'classifying' ? (
-          <Loader2 className="w-5 h-5 animate-spin text-purple-400" />
+          <Loader2 className="h-5 w-5 animate-spin text-primary" />
         ) : (
           <span>¿En qué te puedo ayudar?</span>
         )}
@@ -38,10 +38,10 @@ export function AgentMessageList({ messages }: AgentMessageListProps) {
           className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
         >
           <div
-            className={`max-w-[85%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
+            className={`min-w-0 max-w-[85%] break-words rounded-lg px-4 py-2.5 text-sm leading-relaxed ${
               message.role === 'user'
-                ? 'bg-purple-500 text-white rounded-br-md'
-                : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 rounded-bl-md shadow-sm border border-gray-100 dark:border-gray-700'
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-foreground'
             }`}
           >
             <p>{message.content}</p>

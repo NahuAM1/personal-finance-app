@@ -4,6 +4,7 @@ import type React from 'react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
   Dialog,
@@ -114,12 +115,9 @@ export function EditLoanDialog({ loan, onClose, onSave }: EditLoanDialogProps): 
             />
             <div className='space-y-2'>
               <Label htmlFor='edit-rate'>Tasa de Interes (%)</Label>
-              <Input
+              <NumericInput
                 id='edit-rate'
-                type='number'
-                inputMode='decimal'
                 min={0}
-                step='0.01'
                 value={form.interestRate}
                 onChange={(e) => setForm({ ...form, interestRate: e.target.value })}
                 className='tabular-nums'
@@ -128,9 +126,9 @@ export function EditLoanDialog({ loan, onClose, onSave }: EditLoanDialogProps): 
           </div>
 
           {total > 0 && (
-            <div className='flex items-center justify-between p-3 bg-amber-50 dark:bg-amber-950/30 rounded-lg border border-amber-200 dark:border-amber-800 text-sm'>
-              <span className='text-amber-700 dark:text-amber-300'>Nuevo total:</span>
-              <span className='font-bold tabular-nums text-amber-800 dark:text-amber-200'>
+            <div className='flex items-center justify-between gap-3 rounded-md bg-muted px-4 py-3 text-sm'>
+              <span className='text-muted-foreground'>Nuevo total:</span>
+              <span className='text-title tabular-nums text-foreground'>
                 {formatCurrency(total, loan.currency)}
               </span>
             </div>
@@ -158,11 +156,11 @@ export function EditLoanDialog({ loan, onClose, onSave }: EditLoanDialogProps): 
             </div>
           </div>
 
-          <div className='flex gap-3'>
-            <Button type='submit' className='flex-1' disabled={!isValid || saving}>
+          <div className='flex gap-3 pt-2'>
+            <Button type='submit' size='lg' className='flex-1' disabled={!isValid || saving}>
               Guardar cambios
             </Button>
-            <Button type='button' variant='ghost' onClick={onClose} disabled={saving}>
+            <Button type='button' variant='ghost' size='lg' onClick={onClose} disabled={saving}>
               Cancelar
             </Button>
           </div>
@@ -217,12 +215,9 @@ export function EditLoanPaymentDialog({ payment, onClose, onSave }: EditLoanPaym
         <form onSubmit={handleSubmit} className='space-y-4'>
           <div className='space-y-2'>
             <Label htmlFor='edit-payment-amount'>Monto ({payment.loan.currency})</Label>
-            <Input
+            <NumericInput
               id='edit-payment-amount'
-              type='number'
-              inputMode='decimal'
               min={0.01}
-              step='0.01'
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               className='tabular-nums'
@@ -240,11 +235,11 @@ export function EditLoanPaymentDialog({ payment, onClose, onSave }: EditLoanPaym
               required
             />
           </div>
-          <div className='flex gap-3'>
-            <Button type='submit' className='flex-1' disabled={!isValid || saving}>
+          <div className='flex gap-3 pt-2'>
+            <Button type='submit' size='lg' className='flex-1' disabled={!isValid || saving}>
               Guardar cambios
             </Button>
-            <Button type='button' variant='ghost' onClick={onClose} disabled={saving}>
+            <Button type='button' variant='ghost' size='lg' onClick={onClose} disabled={saving}>
               Cancelar
             </Button>
           </div>

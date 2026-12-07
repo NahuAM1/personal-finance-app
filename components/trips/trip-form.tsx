@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -100,7 +101,7 @@ export function TripForm({ open, trip, onClose, onSubmit }: TripFormProps): Reac
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className='max-w-md max-h-[90vh] overflow-y-auto'>
+      <DialogContent className='sm:max-w-md'>
         <DialogHeader>
           <DialogTitle>{trip ? 'Editar viaje' : 'Nuevo viaje'}</DialogTitle>
           <DialogDescription>
@@ -159,11 +160,8 @@ export function TripForm({ open, trip, onClose, onSubmit }: TripFormProps): Reac
           <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
             <div className='space-y-2 min-w-0'>
               <Label htmlFor='trip-budget'>Presupuesto (opcional)</Label>
-              <Input
+              <NumericInput
                 id='trip-budget'
-                type='number'
-                inputMode='decimal'
-                step='0.01'
                 min='0'
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}
@@ -196,18 +194,17 @@ export function TripForm({ open, trip, onClose, onSubmit }: TripFormProps): Reac
             />
           </div>
 
-          {error && <p className='text-sm text-red-600'>{error}</p>}
+          {error && <p className='text-sm text-destructive'>{error}</p>}
 
-          <div className='flex flex-col-reverse sm:flex-row sm:justify-end gap-2'>
+          <div className='flex flex-col-reverse gap-2 sm:flex-row sm:justify-end'>
             <Button type='button' variant='outline' onClick={onClose} disabled={saving}>
               Cancelar
             </Button>
             <Button
               type='submit'
               disabled={saving}
-              className='bg-emerald-600 hover:bg-emerald-700 text-white'
             >
-              {saving && <Loader2 className='h-4 w-4 mr-2 animate-spin' aria-hidden='true' />}
+              {saving && <Loader2 className='h-4 w-4 animate-spin' aria-hidden='true' />}
               {trip ? 'Guardar cambios' : 'Crear viaje'}
             </Button>
           </div>

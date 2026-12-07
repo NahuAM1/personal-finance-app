@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
@@ -39,7 +40,7 @@ import {
   Home,
   GraduationCap,
   DollarSign,
-  Target,
+  Lightbulb,
   Trash2,
 } from 'lucide-react';
 import { differenceInDays } from 'date-fns';
@@ -48,6 +49,7 @@ import { CurrencySelect } from '@/components/currency/currency-select';
 import { useCurrency } from '@/hooks/use-currency';
 import { fetchRate } from '@/lib/exchange-rates/client';
 import { roundAmount } from '@/lib/currency/money';
+import { cn } from '@/lib/utils';
 
 interface ExpensePlansProps {
   expensePlans: ExpensePlan[];
@@ -66,6 +68,23 @@ const planCategories = [
   { value: 'Educación', label: 'Educación', icon: GraduationCap },
   { value: 'Otros', label: 'Otros', icon: PiggyBank },
 ];
+
+interface SummaryTileProps {
+  label: string;
+  value: React.ReactNode;
+  className?: string;
+  children?: React.ReactNode;
+}
+
+function SummaryTile({ label, value, className, children }: SummaryTileProps): React.JSX.Element {
+  return (
+    <Card className={cn('min-w-0 p-4', className)}>
+      <p className='text-label text-muted-foreground'>{label}</p>
+      <p className='mt-1 break-words text-headline-sm tabular-nums text-foreground lg:text-headline'>{value}</p>
+      {children}
+    </Card>
+  );
+}
 
 export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePlan }: ExpensePlansProps) {
   const [newPlan, setNewPlan] = useState({
@@ -153,55 +172,17 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
 
   return (
     <div className='space-y-6'>
-      {expensePlans.length > 0 && (
-        <Card className='bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/30 border-emerald-200 dark:border-emerald-800'>
-          <CardHeader>
-            <CardTitle className='flex items-center gap-2'>
-              <div className='p-2 bg-emerald-100 dark:bg-emerald-900 rounded-lg'>
-                <Target className='h-5 w-5 text-emerald-600 dark:text-emerald-400' aria-hidden="true" />
-              </div>
-              Resumen de Planes
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className='grid gap-4 md:grid-cols-3'>
-              <div className='text-center p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                <div className='text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums'>
-                  {formatCurrency(totalSaved)}
-                </div>
-                <div className='text-sm text-gray-600 dark:text-gray-400'>Total Ahorrado</div>
-              </div>
-              <div className='text-center p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                <div className='text-2xl font-bold text-teal-600 dark:text-teal-400 tabular-nums'>
-                  {formatCurrency(totalTarget)}
-                </div>
-                <div className='text-sm text-gray-600 dark:text-gray-400'>Meta Total</div>
-              </div>
-              <div className='text-center p-4 bg-white/50 dark:bg-gray-900/50 rounded-xl'>
-                <div className='text-2xl font-bold text-cyan-600 dark:text-cyan-400 tabular-nums'>
-                  {overallProgress.toFixed(1)}%
-                </div>
-                <div className='text-sm text-gray-600 dark:text-gray-400'>Progreso General</div>
-              </div>
-            </div>
-            <div className='mt-4'>
-              <Progress value={overallProgress} className='h-3' />
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <div className='flex justify-between items-center'>
-        <div>
-          <h2 className='text-2xl font-bold'>Metas de Ahorros</h2>
-          <p className='text-gray-600 dark:text-gray-400'>
+      <div className='flex flex-wrap items-start justify-between gap-3'>
+        <div className='min-w-0'>
+          <h2 className='text-headline text-foreground'>Metas de Ahorros</h2>
+          <p className='text-sm text-muted-foreground'>
             Planifica y ahorra para gastos futuros importantes
           </p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
-              <PlusCircle className='h-4 w-4 mr-2' aria-hidden="true" />
+            <Button className='shrink-0'>
+              <PlusCircle className='h-4 w-4' aria-hidden="true" />
               Nuevo Plan
             </Button>
           </DialogTrigger>
@@ -242,7 +223,7 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
                     {planCategories.map((category) => (
                       <SelectItem key={category.value} value={category.value}>
                         <div className='flex items-center gap-2'>
-                          <category.icon className='h-4 w-4' />
+                          <category.icon className='h-4 w-4 text-muted-foreground' />
                           {category.label}
                         </div>
                       </SelectItem>
@@ -253,11 +234,9 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
               <div className='space-y-2 min-w-0'>
                 <Label htmlFor='plan-amount'>Monto Estimado</Label>
                 <div className='grid grid-cols-[minmax(0,1fr)_auto] gap-2'>
-                  <Input
+                  <NumericInput
                     id='plan-amount'
                     name='plan-amount'
-                    type='number'
-                    inputMode='decimal'
                     placeholder='0.00'
                     value={newPlan.targetAmount}
                     onChange={(e) =>
@@ -265,7 +244,6 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
                     }
                     required
                     min={0}
-                    step='0.01'
                     autoComplete='off'
                     className='min-w-0 tabular-nums'
                   />
@@ -290,7 +268,7 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
                   required
                 />
               </div>
-              <Button type='submit' className='w-full'>
+              <Button type='submit' size='lg' className='w-full'>
                 Crear Plan
               </Button>
             </form>
@@ -298,7 +276,24 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
         </Dialog>
       </div>
 
-      <div className='grid gap-6 md:grid-cols-2 lg:grid-cols-3'>
+      {expensePlans.length > 0 && (
+        <section className='space-y-3'>
+          <h3 className='text-headline-sm text-foreground'>Resumen de Planes</h3>
+          <div className='grid grid-cols-2 gap-3 lg:grid-cols-3'>
+            <SummaryTile label='Total Ahorrado' value={formatCurrency(totalSaved)} />
+            <SummaryTile label='Meta Total' value={formatCurrency(totalTarget)} />
+            <SummaryTile
+              label='Progreso General'
+              value={<>{overallProgress.toFixed(1)}%</>}
+              className='col-span-2 lg:col-span-1'
+            >
+              <Progress value={overallProgress} className='mt-3' />
+            </SummaryTile>
+          </div>
+        </section>
+      )}
+
+      <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
         {expensePlans.map((plan) => {
           const progress = plan.target_amount > 0
             ? (plan.current_amount / plan.target_amount) * 100
@@ -314,76 +309,73 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
           const CategoryIcon = categoryInfo.icon;
 
           return (
-            <Card key={plan.id} className='hover:shadow-lg transition-all duration-300 hover:border-emerald-200 dark:hover:border-emerald-800'>
+            <Card key={plan.id} className='min-w-0'>
               <CardHeader>
-                <div className='flex items-start justify-between'>
-                  <div className='flex items-center gap-3'>
-                    <div className='p-2 bg-gradient-to-br from-emerald-100 to-teal-100 dark:from-emerald-900 dark:to-teal-900 rounded-xl'>
-                      <CategoryIcon className='h-5 w-5 text-emerald-600 dark:text-emerald-400' />
+                <div className='flex items-start justify-between gap-3'>
+                  <div className='flex min-w-0 items-center gap-3'>
+                    <div className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary'>
+                      <CategoryIcon className='h-5 w-5' />
                     </div>
-                    <div>
-                      <CardTitle className='text-lg'>{plan.name}</CardTitle>
-                      <CardDescription>{plan.category}</CardDescription>
+                    <div className='min-w-0'>
+                      <CardTitle className='truncate'>{plan.name}</CardTitle>
+                      <CardDescription className='truncate'>{plan.category}</CardDescription>
                     </div>
                   </div>
-                  <Badge variant={progress >= 100 ? 'default' : 'secondary'}>
+                  <Badge variant={progress >= 100 ? 'default' : 'secondary'} className='shrink-0 tabular-nums'>
                     {progress.toFixed(0)}%
                   </Badge>
                 </div>
               </CardHeader>
               <CardContent className='space-y-4'>
-                <div>
-                  <div className='flex justify-between text-sm mb-2 tabular-nums'>
-                    <span className='font-medium'>
+                <div className='space-y-2'>
+                  <div className='flex justify-between gap-3 text-sm tabular-nums'>
+                    <span className='font-medium text-foreground'>
                       {formatCurrency(plan.current_amount, plan.currency)}
                     </span>
-                    <span className='text-gray-600'>
+                    <span className='text-muted-foreground'>
                       {formatCurrency(plan.target_amount, plan.currency)}
                     </span>
                   </div>
-                  <Progress value={progress} className='h-2' />
+                  <Progress value={progress} />
                   {plan.currency !== baseCurrency && rateToBase(plan.currency) !== null && (
-                    <div className='mt-1 text-xs text-gray-500 tabular-nums'>
+                    <div className='text-label text-muted-foreground tabular-nums'>
                       ≈ {formatCurrency(roundAmount(plan.current_amount * (rateToBase(plan.currency) ?? 0)))}{' '}
                       de {formatCurrency(roundAmount(plan.target_amount * (rateToBase(plan.currency) ?? 0)))}
                     </div>
                   )}
-                  <div className='flex justify-between text-sm mt-2 text-gray-600'>
+                  <div className='flex justify-between gap-3 text-label text-muted-foreground'>
                     <span className='tabular-nums'>Faltan {formatCurrency(remaining, plan.currency)}</span>
-                    <span className='flex items-center gap-1'>
+                    <span className={cn('flex shrink-0 items-center gap-1', daysLeft <= 0 && 'text-destructive')}>
                       <Calendar className='h-3 w-3' aria-hidden="true" />
                       {daysLeft > 0 ? `${daysLeft}d` : 'Vencido'}
                     </span>
                   </div>
                 </div>
 
-                <div className='pt-2 border-t border-emerald-100 dark:border-emerald-800'>
-                  <div className='text-sm text-gray-600 dark:text-gray-400 mb-2'>
+                <div className='border-t pt-3'>
+                  <div className='text-label text-muted-foreground'>
                     Ahorro mensual sugerido:
                   </div>
-                  <div className='text-lg font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums'>
+                  <div className='text-title tabular-nums text-foreground'>
                     {formatCurrency(
                       daysLeft > 0 ? Math.ceil(remaining / Math.ceil(daysLeft / 30)) : 0,
                       plan.currency
                     )}
                   </div>
-                  <div className='text-xs text-gray-500'>
+                  <div className='text-label text-muted-foreground'>
                     para alcanzar la meta a tiempo
                   </div>
                 </div>
 
                 {progress < 100 && (
-                  <div className='flex min-w-0 gap-2 pt-2 border-t border-emerald-100 dark:border-emerald-800'>
-                    <Input
-                      type='number'
-                      inputMode='decimal'
+                  <div className='flex min-w-0 gap-2 border-t pt-3'>
+                    <NumericInput
                       placeholder='Agregar monto...'
                       value={addAmount[plan.id] || ''}
                       onChange={(e) =>
                         setAddAmount({ ...addAmount, [plan.id]: e.target.value })
                       }
                       min={0}
-                      step='0.01'
                       autoComplete='off'
                       className='min-w-0 tabular-nums'
                     />
@@ -394,6 +386,7 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
                       aria-label='Moneda del depósito'
                     />
                     <Button
+                      className='shrink-0'
                       onClick={() => handleAddMoney(plan.id)}
                       disabled={
                         !addAmount[plan.id] ||
@@ -407,11 +400,10 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
 
                 <Button
                   variant='ghost'
-                  size='sm'
-                  className='w-full text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30'
+                  className='w-full text-destructive hover:bg-error-container hover:text-error-on-container'
                   onClick={() => onDeletePlan(plan.id)}
                 >
-                  <Trash2 className='h-4 w-4 mr-2' aria-hidden="true" />
+                  <Trash2 className='h-4 w-4' aria-hidden="true" />
                   Eliminar Plan
                 </Button>
               </CardContent>
@@ -422,19 +414,21 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
 
       {expensePlans.length === 0 && (
         <Card>
-          <CardContent className='text-center py-12'>
-            <PiggyBank className='h-16 w-16 text-gray-400 mx-auto mb-4' aria-hidden="true" />
-            <h3 className='text-xl font-medium text-gray-900 dark:text-gray-100 mb-2'>
+          <CardContent className='flex flex-col items-center gap-3 py-12 text-center sm:py-12'>
+            <div className='flex h-14 w-14 items-center justify-center rounded-full bg-muted'>
+              <PiggyBank className='h-7 w-7 text-muted-foreground' aria-hidden="true" />
+            </div>
+            <h3 className='text-title text-foreground'>
               No tienes metas de ahorros
             </h3>
-            <p className='text-gray-600 dark:text-gray-400 mb-6 max-w-md mx-auto'>
+            <p className='max-w-md text-sm text-muted-foreground'>
               Crea planes para gastos futuros importantes como viajes, compras
               grandes o proyectos especiales
             </p>
             <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
               <DialogTrigger asChild>
-                <Button size='lg'>
-                  <PlusCircle className='h-5 w-5 mr-2' aria-hidden="true" />
+                <Button size='lg' className='mt-3'>
+                  <PlusCircle className='h-5 w-5' aria-hidden="true" />
                   Crear Primer Plan
                 </Button>
               </DialogTrigger>
@@ -443,32 +437,34 @@ export function ExpensePlans({ expensePlans, onAddPlan, onUpdatePlan, onDeletePl
         </Card>
       )}
 
-      <Card className='bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/50 dark:to-teal-950/50 border-emerald-200 dark:border-emerald-800'>
+      <Card>
         <CardHeader>
-          <CardTitle className='text-emerald-800 dark:text-emerald-200 flex items-center gap-2'>
-            <span className='text-2xl'>💡</span>
+          <CardTitle className='flex items-center gap-2'>
+            <span className='flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary'>
+              <Lightbulb className='h-4 w-4' aria-hidden="true" />
+            </span>
             Consejos para tus metas
           </CardTitle>
         </CardHeader>
-        <CardContent className='text-emerald-700 dark:text-emerald-300'>
-          <ul className='space-y-3 text-sm'>
+        <CardContent>
+          <ul className='space-y-3 text-sm text-muted-foreground'>
             <li className='flex items-start gap-2'>
-              <span className='text-emerald-500'>•</span>
+              <span className='text-primary'>•</span>
               Divide el monto total por los meses disponibles para saber
               cuánto ahorrar mensualmente
             </li>
             <li className='flex items-start gap-2'>
-              <span className='text-emerald-500'>•</span>
+              <span className='text-primary'>•</span>
               Considera crear una cuenta de ahorros separada para cada plan
               importante
             </li>
             <li className='flex items-start gap-2'>
-              <span className='text-emerald-500'>•</span>
+              <span className='text-primary'>•</span>
               Revisa y ajusta tus planes regularmente según cambien tus
               prioridades
             </li>
             <li className='flex items-start gap-2'>
-              <span className='text-emerald-500'>•</span>
+              <span className='text-primary'>•</span>
               Celebra cuando alcances tus metas para mantenerte motivado
             </li>
           </ul>

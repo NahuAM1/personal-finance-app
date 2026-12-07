@@ -2,11 +2,13 @@ import type React from 'react';
 import type { Metadata, Viewport } from 'next';
 import { GeistSans } from 'geist/font/sans';
 import { GeistMono } from 'geist/font/mono';
-import { Toaster } from 'sonner';
 import { FormProvider } from '@/contexts/form-context';
 import { AuthProvider } from '@/contexts/auth-context';
 import { CurrencyProvider } from '@/contexts/currency-context';
 import { AgentProvider } from '@/contexts/agent-context';
+import { ThemeProvider } from '@/components/theme-provider';
+import { THEME_COLORS } from '@/lib/theme';
+import { Toaster } from '@/components/ui/sonner';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -22,11 +24,12 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#0a0a0a' },
+    { media: '(prefers-color-scheme: light)', color: THEME_COLORS.light },
+    { media: '(prefers-color-scheme: dark)', color: THEME_COLORS.dark },
   ],
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
   colorScheme: 'light dark',
 };
 
@@ -38,6 +41,7 @@ export default function RootLayout({
   return (
     <html lang='es' className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <body className={GeistSans.className}>
+        <ThemeProvider attribute='class' defaultTheme='system' enableSystem disableTransitionOnChange>
         <AuthProvider>
         <CurrencyProvider>
         <FormProvider>
@@ -45,7 +49,8 @@ export default function RootLayout({
           {children}
           <Toaster
             richColors
-            position='bottom-center'
+            position='top-center'
+            offset='calc(env(safe-area-inset-top) + 0.75rem)'
             toastOptions={{
               role: 'status',
               'aria-live': 'polite',
@@ -55,6 +60,7 @@ export default function RootLayout({
         </FormProvider>
         </CurrencyProvider>
         </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

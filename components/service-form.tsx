@@ -4,6 +4,7 @@ import type React from 'react';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -139,17 +140,15 @@ export function ServiceForm({ initialData, onSubmit, onCancel }: ServiceFormProp
       <div className='grid grid-cols-1 gap-4 sm:grid-cols-2'>
         <div className='space-y-2'>
           <Label htmlFor='service-due-day'>Día de vencimiento</Label>
-          <Input
+          <NumericInput
+            decimals={false}
             id='service-due-day'
-            type='number'
-            inputMode='numeric'
             placeholder='ej. 10'
             value={form.due_day}
             onChange={(e) => setForm({ ...form, due_day: e.target.value })}
             required
             min={1}
             max={31}
-            step={1}
             autoComplete='off'
             className='tabular-nums'
           />
@@ -189,7 +188,7 @@ export function ServiceForm({ initialData, onSubmit, onCancel }: ServiceFormProp
         />
       </div>
 
-      <div className='flex items-center gap-3'>
+      <div className='flex min-h-11 items-center gap-3'>
         <Switch
           id='service-active'
           checked={form.is_active}

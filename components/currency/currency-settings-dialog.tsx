@@ -95,7 +95,7 @@ export function CurrencySettingsDialog({ open, onOpenChange }: CurrencySettingsD
                 className='w-full'
                 aria-label='Moneda base'
               />
-              <p className='text-xs text-muted-foreground'>
+              <p className='text-label font-normal text-muted-foreground'>
                 Todos tus totales, balances y gráficos se muestran en esta moneda. Los movimientos
                 en otras monedas conservan su monto original.
               </p>
@@ -119,7 +119,7 @@ export function CurrencySettingsDialog({ open, onOpenChange }: CurrencySettingsD
                   ))}
                 </SelectContent>
               </Select>
-              <p className='text-xs text-muted-foreground'>
+              <p className='text-label font-normal text-muted-foreground'>
                 Se usa para convertir desde y hacia pesos en los movimientos nuevos. No modifica
                 lo que ya registraste.
               </p>

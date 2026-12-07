@@ -5,7 +5,7 @@ import { Lock, Pencil, PlusCircle, Receipt, Trash2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
   AlertDialog,
@@ -73,7 +73,7 @@ export function TripExpenses({
 
   return (
     <div className='space-y-4'>
-      <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2'>
+      <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
         <p className='text-sm text-muted-foreground'>
           {expenses.length === 0
             ? 'Todavía no hay gastos'
@@ -82,52 +82,57 @@ export function TripExpenses({
         <Button
           onClick={() => { setEditing(null); setFormOpen(true); }}
           disabled={!canAdd}
-          className='bg-emerald-600 hover:bg-emerald-700 text-white'
+          className='w-full sm:w-auto'
         >
-          <PlusCircle className='h-4 w-4 mr-2' />
+          <PlusCircle className='h-4 w-4' />
           Agregar gasto
         </Button>
       </div>
 
       {expenses.length === 0 ? (
         <Card>
-          <CardContent className='py-10 text-center'>
-            <Receipt className='h-10 w-10 text-emerald-400 mx-auto mb-3' aria-hidden='true' />
+          <CardContent className='py-10 text-center sm:py-10'>
+            <div className='mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted'>
+              <Receipt className='h-6 w-6 text-muted-foreground' aria-hidden='true' />
+            </div>
             <p className='text-sm text-muted-foreground'>
               Registrá el primer gasto del viaje.
             </p>
           </CardContent>
         </Card>
       ) : (
-        <div className='grid grid-cols-1 gap-3'>
-          {expenses.map((expense) => {
-            const locked = tripsApi.hasSettledShares(expense);
-            const canManage = canManageExpense({
-              currentUserId,
-              tripOwnerId: trip.created_by,
-              expenseCreatedBy: expense.created_by,
-            });
-            return (
-              <Card key={expense.id} className='min-w-0'>
-                <CardContent className='p-4 flex flex-col sm:flex-row sm:items-center gap-3'>
+        <Card className='min-w-0'>
+          <ul className='divide-y'>
+            {expenses.map((expense) => {
+              const locked = tripsApi.hasSettledShares(expense);
+              const canManage = canManageExpense({
+                currentUserId,
+                tripOwnerId: trip.created_by,
+                expenseCreatedBy: expense.created_by,
+              });
+              return (
+                <li
+                  key={expense.id}
+                  className='flex min-h-14 min-w-0 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3'
+                >
                   <div className='min-w-0 flex-1 space-y-1'>
-                    <div className='flex items-center gap-2 min-w-0'>
-                      <p className='font-medium truncate'>{expense.description}</p>
+                    <div className='flex min-w-0 items-center gap-2'>
+                      <p className='truncate text-title-sm text-foreground'>{expense.description}</p>
                       {expense.category && (
-                        <Badge variant='secondary' className='shrink-0 hidden sm:inline-flex'>
+                        <Badge variant='secondary' className='hidden shrink-0 sm:inline-flex'>
                           {expense.category}
                         </Badge>
                       )}
                     </div>
-                    <p className='text-xs text-muted-foreground truncate'>
+                    <p className='truncate text-label text-muted-foreground'>
                       {format(parseISO(expense.expense_date), "d 'de' MMM", { locale: es })}
                       {' · '}pagó {nameOf(expense.paid_by_member_id)}
                       {' · '}{expense.trip_expense_shares?.length || 0} persona
                       {(expense.trip_expense_shares?.length || 0) === 1 ? '' : 's'}
                     </p>
                   </div>
-                  <div className='flex items-center justify-between sm:justify-end gap-2'>
-                    <span className='font-semibold tabular-nums text-right'>
+                  <div className='flex items-center justify-between gap-2 sm:justify-end'>
+                    <span className='text-right text-title-sm tabular-nums text-foreground'>
                       {formatTripMoney(Number(expense.amount), trip.currency)}
                       <OriginalAmount
                         originalAmount={Number(expense.original_amount)}
@@ -139,7 +144,7 @@ export function TripExpenses({
                     <div className='flex items-center'>
                       {locked ? (
                         <span
-                          className='p-2 text-muted-foreground'
+                          className='flex h-11 w-11 items-center justify-center text-muted-foreground'
                           title='Tiene deudas saldadas: no se puede editar ni eliminar'
                         >
                           <Lock className='h-4 w-4' aria-label='Gasto con deudas saldadas' />
@@ -158,7 +163,7 @@ export function TripExpenses({
                             variant='ghost'
                             size='icon'
                             aria-label='Eliminar gasto'
-                            className='text-red-600 hover:text-red-700'
+                            className='text-destructive hover:bg-error-container hover:text-error-on-container'
                             onClick={() => setToDelete(expense)}
                           >
                             <Trash2 className='h-4 w-4' />
@@ -167,11 +172,11 @@ export function TripExpenses({
                       ) : null}
                     </div>
                   </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
       )}
 
       {formOpen && (
@@ -200,7 +205,7 @@ export function TripExpenses({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              className='bg-red-600 hover:bg-red-700 text-white'
+              className={buttonVariants({ variant: 'destructive' })}
               disabled={deleting}
               onClick={(e) => { e.preventDefault(); handleDelete(); }}
             >

@@ -26,7 +26,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Crown, Star, Users, Shield, Loader2, Save, Pencil, Trash2 } from 'lucide-react';
@@ -52,23 +53,23 @@ function getRoleBadge(role: UserRole) {
   switch (role) {
     case USER_ROLES.ADMIN:
       return (
-        <span className="flex items-center gap-1 text-xs bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200 px-2 py-0.5 rounded-full">
+        <Badge variant="default">
           <Crown className="w-3 h-3" />
           Admin
-        </span>
+        </Badge>
       );
     case USER_ROLES.PREMIUM:
       return (
-        <span className="flex items-center gap-1 text-xs bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200 px-2 py-0.5 rounded-full">
+        <Badge variant="outline">
           <Star className="w-3 h-3" />
           Premium
-        </span>
+        </Badge>
       );
     default:
       return (
-        <span className="flex items-center gap-1 text-xs bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200 px-2 py-0.5 rounded-full">
+        <Badge variant="secondary">
           Free
-        </span>
+        </Badge>
       );
   }
 }
@@ -304,7 +305,7 @@ export function AdminUsersDialog({ open, onOpenChange }: AdminUsersDialogProps) 
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-[600px] max-h-[85vh] flex flex-col overflow-hidden p-4 sm:p-6">
+        <DialogContent className="flex flex-col overflow-hidden sm:max-w-[600px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Shield className="h-5 w-5" />
@@ -320,82 +321,81 @@ export function AdminUsersDialog({ open, onOpenChange }: AdminUsersDialogProps) 
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
           ) : (
-            <div className="space-y-2 sm:space-y-3 mt-3 sm:mt-4 overflow-y-auto min-h-0 -mr-2 pr-2">
+            <div className="-mr-2 mt-2 min-h-0 space-y-3 overflow-y-auto pr-2">
               {users.map((u) => (
                 <div
                   key={u.id}
-                  className="p-2.5 sm:p-3 rounded-lg border bg-card space-y-2 sm:space-y-3"
+                  className="space-y-3 rounded-md border bg-card p-3"
                 >
-                  <div className="flex items-center gap-2 sm:gap-3">
-                    <Avatar className="h-8 w-8 sm:h-10 sm:w-10 shrink-0">
+                  <div className="flex min-h-11 items-center gap-3">
+                    <Avatar className="h-10 w-10 shrink-0">
                       <AvatarImage src={u.avatar_url ?? ''} alt={u.email} />
-                      <AvatarFallback className="bg-blue-600 text-white text-xs sm:text-sm">
+                      <AvatarFallback className="bg-brand-soft text-sm font-semibold text-primary">
                         {getInitials(u.email, u.full_name)}
                       </AvatarFallback>
                     </Avatar>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <p className="text-xs sm:text-sm font-medium truncate">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <p className="truncate text-title-sm text-foreground">
                           {u.full_name ?? u.email.split('@')[0]}
                         </p>
                         {isCurrentUser(u.id) && (
-                          <span className="text-[10px] sm:text-xs text-muted-foreground shrink-0">(tú)</span>
+                          <span className="shrink-0 text-label text-muted-foreground">(tú)</span>
                         )}
                       </div>
-                      <p className="text-[10px] sm:text-xs text-muted-foreground truncate">{u.email}</p>
-                      <div className="mt-0.5 sm:mt-1">{getRoleBadge(u.role)}</div>
+                      <p className="truncate text-label text-muted-foreground">{u.email}</p>
+                      <div className="mt-1">{getRoleBadge(u.role)}</div>
                     </div>
 
-                    <div className="flex items-center gap-0.5 shrink-0">
+                    <div className="flex shrink-0 items-center">
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-7 w-7 sm:h-8 sm:w-8"
                         onClick={() => openEditDialog(u)}
                         disabled={isCurrentUser(u.id)}
                         title="Editar usuario"
                       >
-                        <Pencil className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                        <Pencil className="h-4 w-4" />
                       </Button>
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-7 w-7 sm:h-8 sm:w-8 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+                        className="text-destructive hover:bg-error-container hover:text-error-on-container"
                         onClick={() => setDeletingUser(u)}
                         disabled={isCurrentUser(u.id)}
                         title="Eliminar usuario"
                       >
-                        <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 sm:gap-2">
+                  <div className="flex items-center gap-2">
                     <Select
                       value={pendingChanges[u.id] ?? u.role}
                       onValueChange={(value) => handleRoleChange(u.id, value as UserRole)}
                       disabled={isCurrentUser(u.id)}
                     >
-                      <SelectTrigger className="flex-1 h-8 sm:h-9 text-xs sm:text-sm">
+                      <SelectTrigger className="flex-1">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value={USER_ROLES.ADMIN}>
                           <span className="flex items-center gap-1.5">
-                            <Crown className="w-3.5 h-3.5 text-amber-600" />
+                            <Crown className="w-3.5 h-3.5 text-primary" />
                             Admin
                           </span>
                         </SelectItem>
                         <SelectItem value={USER_ROLES.PREMIUM}>
                           <span className="flex items-center gap-1.5">
-                            <Star className="w-3.5 h-3.5 text-purple-600" />
+                            <Star className="w-3.5 h-3.5 text-primary" />
                             Premium
                           </span>
                         </SelectItem>
                         <SelectItem value={USER_ROLES.FREE}>
                           <span className="flex items-center gap-1.5">
-                            <Users className="w-3.5 h-3.5 text-gray-600" />
+                            <Users className="w-3.5 h-3.5 text-muted-foreground" />
                             Free
                           </span>
                         </SelectItem>
@@ -403,11 +403,11 @@ export function AdminUsersDialog({ open, onOpenChange }: AdminUsersDialogProps) 
                     </Select>
 
                     <Button
-                      size="sm"
+                      size="icon"
                       variant="outline"
                       onClick={() => handleSave(u.id)}
                       disabled={!pendingChanges[u.id] || savingUserId === u.id || isCurrentUser(u.id)}
-                      className="h-8 sm:h-9"
+                      className="shrink-0"
                     >
                       {savingUserId === u.id ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -420,7 +420,7 @@ export function AdminUsersDialog({ open, onOpenChange }: AdminUsersDialogProps) 
               ))}
 
               {users.length === 0 && !loading && (
-                <p className="text-center text-muted-foreground py-8">
+                <p className="py-8 text-center text-muted-foreground">
                   No se encontraron usuarios.
                 </p>
               )}
@@ -431,10 +431,10 @@ export function AdminUsersDialog({ open, onOpenChange }: AdminUsersDialogProps) 
 
       {/* Edit User Dialog */}
       <Dialog open={!!editingUser} onOpenChange={(open) => { if (!open) closeEditDialog(); }}>
-        <DialogContent className="sm:max-w-[425px] p-4 sm:p-6">
+        <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
-              <Pencil className="h-4 w-4 sm:h-5 sm:w-5" />
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="h-5 w-5" />
               Editar Usuario
             </DialogTitle>
             <DialogDescription className="truncate">
@@ -442,7 +442,7 @@ export function AdminUsersDialog({ open, onOpenChange }: AdminUsersDialogProps) 
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 sm:space-y-4 mt-1 sm:mt-2">
+          <div className="mt-1 space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="edit-name">Nombre</Label>
               <Input
@@ -475,7 +475,7 @@ export function AdminUsersDialog({ open, onOpenChange }: AdminUsersDialogProps) 
               />
             </div>
 
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
               <Button variant="outline" onClick={closeEditDialog} className="w-full sm:w-auto">
                 Cancelar
               </Button>
@@ -485,7 +485,7 @@ export function AdminUsersDialog({ open, onOpenChange }: AdminUsersDialogProps) 
                 className="w-full sm:w-auto"
               >
                 {editSaving ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : null}
                 Guardar cambios
               </Button>
@@ -507,7 +507,7 @@ export function AdminUsersDialog({ open, onOpenChange }: AdminUsersDialogProps) 
             <AlertDialogCancel disabled={editSaving}>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleEditConfirm} disabled={editSaving}>
               {editSaving ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : null}
               Confirmar
             </AlertDialogAction>
@@ -531,10 +531,10 @@ export function AdminUsersDialog({ open, onOpenChange }: AdminUsersDialogProps) 
             <AlertDialogAction
               onClick={handleDeleteConfirm}
               disabled={deleteLoading}
-              className="bg-red-600 hover:bg-red-700 text-white text-sm"
+              className={buttonVariants({ variant: 'destructive' })}
             >
               {deleteLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : null}
               <span className="sm:hidden">Eliminar</span>
               <span className="hidden sm:inline">Eliminar permanentemente</span>

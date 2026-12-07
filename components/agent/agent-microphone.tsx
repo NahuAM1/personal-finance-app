@@ -170,7 +170,7 @@ export function AgentMicrophone({ onTranscription, disabled }: AgentMicrophonePr
   return (
     <div className="flex items-center gap-2 w-full">
       {isRecording ? (
-        <div className="flex-1 min-h-[40px] px-4 py-2 rounded-full text-sm overflow-hidden backdrop-blur-sm bg-purple-100/60 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300">
+        <div className="min-h-11 min-w-0 flex-1 overflow-hidden rounded-full bg-brand-soft px-4 py-2.5 text-sm text-primary">
           {interimText || 'Escuchando...'}
         </div>
       ) : (
@@ -183,37 +183,34 @@ export function AgentMicrophone({ onTranscription, disabled }: AgentMicrophonePr
             onKeyDown={handleKeyDown}
             placeholder="Escribí tu mensaje..."
             disabled={disabled}
-            className="flex-1 min-h-[40px] px-4 py-2 rounded-full text-sm bg-white/90 dark:bg-gray-800/90 text-gray-800 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 border border-gray-200 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent disabled:opacity-50"
+            className="min-h-11 min-w-0 flex-1 rounded-full border border-input bg-card px-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-transparent focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
           />
           {textInput.trim() && (
             <Button
               size="icon"
-              className="rounded-full w-10 h-10 shrink-0 shadow-md bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-700 hover:to-violet-700"
+              className="shrink-0 rounded-full"
               onClick={handleSendText}
               disabled={disabled}
               aria-label="Enviar mensaje"
             >
-              <Send className="w-4 h-4 text-white" />
+              <Send className="h-5 w-5" />
             </Button>
           )}
         </>
       )}
+      {/* Same rule as the main app: primary at rest, destructive while recording */}
       <Button
         size="icon"
         variant={isRecording ? 'destructive' : 'default'}
-        className={`rounded-full w-12 h-12 shrink-0 shadow-md ${
-          isRecording
-            ? 'bg-red-500 hover:bg-red-600'
-            : 'bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-700 hover:to-violet-700'
-        }`}
+        className="h-12 w-12 shrink-0 rounded-full"
         onClick={handleToggle}
         disabled={disabled}
         aria-label={isRecording ? 'Detener grabación' : 'Iniciar grabación'}
       >
         {isRecording ? (
-          <MicOff className="w-5 h-5 text-white" />
+          <MicOff className="h-5 w-5" />
         ) : (
-          <Mic className="w-5 h-5 text-white" />
+          <Mic className="h-5 w-5" />
         )}
       </Button>
     </div>

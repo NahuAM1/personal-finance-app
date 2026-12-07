@@ -44,11 +44,11 @@ import { useToast } from '@/hooks/use-toast';
 
 import type { Transaction, ExpensePlan, CreditPurchase, CreditInstallment, Investment, Loan, LoanPayment, Service, OmitNew } from '@/types/database';
 import { USER_ROLES } from '@/types/database';
-import { UserProfile } from '@/components/user-profile';
-import { NotificationBell } from '@/components/notification-bell';
-import Image from 'next/image';
-import Link from 'next/link';
-import Logo from '../assets/images/logo.svg';
+import { AppTopBar } from '@/components/app-shell/app-top-bar';
+import { BottomNav } from '@/components/app-shell/bottom-nav';
+import { SideNav } from '@/components/app-shell/side-nav';
+import { MoreScreen } from '@/components/app-shell/more-screen';
+import { isAppTab, resolveStoredTab, type AppTab } from '@/components/app-shell/nav-items';
 import { useFormContext } from '@/contexts/form-context';
 import VoiceChat from '@/components/voice-chat';
 import { Loader } from '@/components/loader';
@@ -60,6 +60,10 @@ import { roundAmount, type MoneyFields } from '@/lib/currency/money';
 import { resolveRate } from '@/lib/currency/resolve-money';
 import { isSupportedCurrency } from '@/lib/currency/currencies';
 import { useCurrency } from '@/hooks/use-currency';
+
+/** Full-width segmented control that scrolls sideways when its options do not fit (360px phones). */
+const SCROLLABLE_TABS =
+  'flex w-full justify-start overflow-x-auto scrollbar-none [&>button]:w-auto [&>button]:flex-1 [&>button]:shrink-0';
 
 type InstallmentWithPurchase = CreditInstallment & {
   credit_purchase: CreditPurchase;
@@ -80,35 +84,26 @@ function FinanceAppContent() {
   const [loanPayments, setLoanPayments] = useState<LoanPayment[]>([]);
   const [services, setServices] = useState<Service[]>([]);
 
-  const [activeTab, setActiveTab] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      const stored = sessionStorage.getItem('activeTab') || 'dashboard';
-      const validTabs = ['dashboard', 'expenses', 'installments', 'growth', 'servicios', 'trips', 'history'];
-      // Migrate old tab values to new ones
-      const migrationMap: Record<string, string> = {
-        credit: 'installments',
-        loans: 'installments',
-        plans: 'growth',
-        investments: 'growth',
-      };
-      if (validTabs.includes(stored)) return stored;
-      return migrationMap[stored] || 'dashboard';
-    }
-    return 'dashboard';
-  });
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    typeof window !== 'undefined' ? resolveStoredTab(sessionStorage.getItem('activeTab')) : 'dashboard'
+  );
 
   const handleTabChange = (value: string) => {
+    if (!isAppTab(value)) return;
     setActiveTab(value);
     sessionStorage.setItem('activeTab', value);
+    // A new screen starts at the top, like a native app.
+    window.scrollTo({ top: 0 });
   };
 
   // Lets global UI (e.g. accepting a trip invite from the bell) switch tabs.
   useEffect(() => {
     const handler = (event: Event) => {
       const tab = (event as CustomEvent<string>).detail;
-      if (typeof tab !== 'string') return;
+      if (typeof tab !== 'string' || !isAppTab(tab)) return;
       setActiveTab(tab);
       sessionStorage.setItem('activeTab', tab);
+      window.scrollTo({ top: 0 });
     };
     window.addEventListener(NAVIGATE_TAB_EVENT, handler);
     return () => window.removeEventListener(NAVIGATE_TAB_EVENT, handler);
@@ -804,59 +799,15 @@ function FinanceAppContent() {
   }
 
   return (
-    <div className='min-h-screen bg-gradient-to-br from-green-50 to-emerald-100 dark:from-gray-900 dark:to-gray-800'>
-      <div className='container mx-auto p-4 max-w-7xl'>
-        <div className='flex items-center justify-between gap-2 py-3 px-4 sm:px-6 mb-6 bg-white rounded-full shadow-md'>
-          <div className='flex items-center justify-center gap-2 min-w-0'>
-            <Image src={Logo} width={60} height={60} alt='Personal Wallet logo' className='shrink-0 w-10 h-10 lg:w-[60px] lg:h-[60px]' />
-            <h1 className='text-xl lg:text-3xl font-bold text-[#466E45] dark:text-white truncate'>
-              Personal Wallet
-            </h1>
-          </div>
-          <div className='flex items-center gap-1 shrink-0'>
-            <NotificationBell />
-            <UserProfile />
-          </div>
-        </div>
+    <div className='min-h-dvh bg-background'>
+      <SideNav activeTab={activeTab} onNavigate={handleTabChange} />
 
+      <div className='lg:pl-64'>
+        <AppTopBar activeTab={activeTab} onNavigate={handleTabChange} />
+
+        <main className='mx-auto max-w-5xl px-4 pb-bottom-nav pt-4 lg:px-8 lg:pb-10 lg:pt-6'>
         <ReconversionProgress className='mb-4' />
-        <Tabs value={activeTab} onValueChange={handleTabChange} className='space-y-6'>
-          <div className='flex items-center justify-center'>
-            <TabsList className='w-full justify-around'>
-              <TabsTrigger
-                value='dashboard'
-                className='flex items-center gap-2'
-              >
-                <BarChart3 className='h-4 w-4' />
-                <span className='hidden xl:inline'>Dashboard</span>
-              </TabsTrigger>
-              <TabsTrigger value='expenses' className='flex items-center gap-2'>
-                <PlusCircle className='h-4 w-4' />
-                <span className='hidden xl:inline'>Transacciones</span>
-              </TabsTrigger>
-              <TabsTrigger value='installments' className='flex items-center gap-2'>
-                <Wallet className='h-4 w-4' />
-                <span className='hidden xl:inline'>Cuotas y Pagos</span>
-              </TabsTrigger>
-              <TabsTrigger value='growth' className='flex items-center gap-2'>
-                <TrendingUp className='h-4 w-4' />
-                <span className='hidden xl:inline'>Inversiones y Metas</span>
-              </TabsTrigger>
-              <TabsTrigger value='servicios' className='flex items-center gap-2'>
-                <Receipt className='h-4 w-4' />
-                <span className='hidden xl:inline'>Servicios</span>
-              </TabsTrigger>
-              <TabsTrigger value='trips' className='flex items-center gap-2'>
-                <Plane className='h-4 w-4' />
-                <span className='hidden xl:inline'>Viajes</span>
-              </TabsTrigger>
-              <TabsTrigger value='history' className='flex items-center gap-2'>
-                <ClipboardList className='h-4 w-4' />
-                <span className='hidden xl:inline'>Historial</span>
-              </TabsTrigger>
-            </TabsList>
-          </div>
-
+        <Tabs value={activeTab} onValueChange={handleTabChange}>
           <TabsContent value='dashboard'>
             <Dashboard
               transactions={transactions}
@@ -904,9 +855,9 @@ function FinanceAppContent() {
           <TabsContent value='installments'>
             <Tabs defaultValue='tarjetas' className='space-y-4'>
               <div className='flex items-center justify-center'>
-                <TabsList>
+                <TabsList className={SCROLLABLE_TABS}>
                   <TabsTrigger value='tarjetas'>Tarjetas</TabsTrigger>
-                  <TabsTrigger value='prestamos'>Prestamos</TabsTrigger>
+                  <TabsTrigger value='prestamos'>Préstamos</TabsTrigger>
                   <TabsTrigger value='planes'>Planes de Pago</TabsTrigger>
                 </TabsList>
               </div>
@@ -914,7 +865,7 @@ function FinanceAppContent() {
               <TabsContent value='tarjetas'>
                 <Tabs defaultValue='nueva' className='space-y-4'>
                   <div className='flex items-center justify-center'>
-                    <TabsList>
+                    <TabsList className={SCROLLABLE_TABS}>
                       <TabsTrigger value='nueva'>Nueva Compra</TabsTrigger>
                       <TabsTrigger value='pagar'>Pagar Cuota</TabsTrigger>
                       <TabsTrigger value='ver'>Ver Compras</TabsTrigger>
@@ -1001,7 +952,7 @@ function FinanceAppContent() {
 
           <TabsContent value='growth'>
             <Tabs defaultValue='nueva' className='space-y-4'>
-              <TabsList className='grid grid-cols-2 md:grid-cols-5 w-full h-auto p-[10px]'>
+              <TabsList className={SCROLLABLE_TABS}>
                 <TabsTrigger value='nueva'>Nueva Inversión</TabsTrigger>
                 <TabsTrigger value='liquidar'>Liquidar</TabsTrigger>
                 <TabsTrigger value='ver'>Ver Inversiones</TabsTrigger>
@@ -1075,9 +1026,15 @@ function FinanceAppContent() {
           <TabsContent value='history'>
             <History onTransactionDeleted={loadData} investments={investments} />
           </TabsContent>
+
+          <TabsContent value='more'>
+            <MoreScreen onNavigate={handleTabChange} />
+          </TabsContent>
         </Tabs>
+        </main>
       </div>
 
+      <BottomNav activeTab={activeTab} onNavigate={handleTabChange} />
       <AgentFloatingButton />
     </div>
   );
