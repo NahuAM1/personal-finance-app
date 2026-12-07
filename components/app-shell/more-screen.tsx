@@ -10,6 +10,7 @@ import {
   CreditCard,
   Crown,
   Database,
+  Download,
   LayoutDashboard,
   LogOut,
   Star,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { useCurrency } from '@/hooks/use-currency';
+import { usePwaInstall } from '@/hooks/use-pwa-install';
 import { USER_ROLES } from '@/types/database';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -30,9 +32,10 @@ import { CardsManagerDialog } from '@/components/cards-manager';
 import SmartPocketLogo from '@/assets/images/smartPocketLogo.svg';
 import { MODULE_ITEMS, type AppTab } from './nav-items';
 import { ThemeSelector } from './theme-selector';
+import { IosInstallDialog } from './ios-install-dialog';
 import { getInitials } from './user-initials';
 
-type SettingsDialog = 'admin' | 'charts' | 'sections' | 'data' | 'currency' | 'cards';
+type SettingsDialog = 'admin' | 'charts' | 'sections' | 'data' | 'currency' | 'cards' | 'install';
 
 interface MoreScreenProps {
   onNavigate: (tab: AppTab) => void;
@@ -71,6 +74,7 @@ export function MoreScreen({ onNavigate }: MoreScreenProps) {
   const { user, signOut, role, isAdmin } = useAuth();
   const { baseCurrency } = useCurrency();
   const [openDialog, setOpenDialog] = useState<SettingsDialog | null>(null);
+  const { mode: installMode, install } = usePwaInstall();
 
   if (!user) return null;
 
@@ -149,6 +153,19 @@ export function MoreScreen({ onNavigate }: MoreScreenProps) {
         </ul>
       </section>
 
+      {(installMode === 'prompt' || installMode === 'ios') && (
+        <section className='space-y-2'>
+          <SectionTitle>App</SectionTitle>
+          <ul className='overflow-hidden rounded-md border bg-card'>
+            <SettingsRow
+              icon={Download}
+              label='Instalar app'
+              onClick={() => (installMode === 'prompt' ? void install() : setOpenDialog('install'))}
+            />
+          </ul>
+        </section>
+      )}
+
       <section className='space-y-2'>
         <SectionTitle>Tema</SectionTitle>
         <ThemeSelector />
@@ -169,6 +186,7 @@ export function MoreScreen({ onNavigate }: MoreScreenProps) {
       <DataPortabilityDialog {...dialogProps('data')} />
       <CurrencySettingsDialog {...dialogProps('currency')} />
       <CardsManagerDialog {...dialogProps('cards')} />
+      <IosInstallDialog {...dialogProps('install')} />
     </div>
   );
 }
