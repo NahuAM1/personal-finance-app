@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Trip, TripMember } from '@/types/database';
 import {
   calculateBalances,
@@ -34,20 +34,27 @@ export function useTripDetail(trip: Trip | null, currentUserId: string): TripDet
   const [expenses, setExpenses] = useState<TripExpenseWithShares[]>([]);
   const [loading, setLoading] = useState(true);
   const tripId = trip?.id ?? null;
+  // Only the latest request may write: a late answer for the previously selected trip is dropped,
+  // so settling a debt or editing an expense never acts on another trip's members or shares.
+  const latestRequest = useRef(0);
 
   const reload = useCallback(async (): Promise<void> => {
     if (!tripId) return;
+    const request = ++latestRequest.current;
+    const isLatest = () => request === latestRequest.current;
     try {
       const [membersData, expensesData] = await Promise.all([
         tripsApi.getTripMembers(tripId),
         tripsApi.getTripExpenses(tripId),
       ]);
+      if (!isLatest()) return;
       setMembers(membersData);
       setExpenses(expensesData);
     } catch {
+      if (!isLatest()) return;
       toast({ title: 'Error', description: 'No se pudieron cargar los datos del viaje', variant: 'destructive' });
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   }, [tripId, toast]);
 

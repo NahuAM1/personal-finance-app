@@ -55,6 +55,7 @@ function ExpenseRowContent({ expense, trip, payerName, locked }: ExpenseRowConte
         <span className='truncate text-label text-muted-foreground'>
           Pagó {payerName} · {splitLabel(shareCount)} ·{' '}
           {format(parseISO(expense.expense_date), 'dd MMM', { locale: es })}
+          {expense.category ? ` · ${expense.category}` : null}
         </span>
       </span>
       <span className='flex shrink-0 items-center gap-1.5'>
