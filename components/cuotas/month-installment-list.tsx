@@ -96,7 +96,7 @@ export function MonthInstallmentList({ rows, onPay }: MonthInstallmentListProps)
                 <td className='px-4 py-3'>
                   <span className='break-words text-title-sm text-foreground'>{row.description}</span>
                 </td>
-                <td className='px-3 py-3 text-muted-foreground'>{row.cardName ?? 'Sin tarjeta'}</td>
+                <td className='whitespace-nowrap px-3 py-3 text-muted-foreground'>{row.cardName ?? 'Sin tarjeta'}</td>
                 <td className='px-3 py-3'>
                   <div className='w-28 space-y-1.5'>
                     <span className='text-label tabular-nums text-foreground'>
