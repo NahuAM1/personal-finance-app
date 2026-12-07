@@ -14,33 +14,33 @@ interface ConfirmSavingsGoalProps {
 export function ConfirmSavingsGoal({ payload, onConfirm, onCancel }: ConfirmSavingsGoalProps) {
   const { format: formatCurrency } = useCurrency();
   return (
-    <Card className="border-2 border-purple-200 dark:border-purple-800">
+    <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">Confirmar Meta de Ahorro</CardTitle>
+        <CardTitle>Confirmar Meta de Ahorro</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
-        <div className="flex justify-between">
-          <span className="text-gray-500">Nombre:</span>
-          <span className="font-semibold">{payload.name}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Nombre:</span>
+          <span className="min-w-0 break-words text-right font-semibold">{payload.name}</span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Objetivo:</span>
-          <span className="font-semibold">{formatCurrency(payload.targetAmount)}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Objetivo:</span>
+          <span className="text-right font-semibold tabular-nums">{formatCurrency(payload.targetAmount)}</span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Fecha límite:</span>
-          <span>{payload.deadline}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Fecha límite:</span>
+          <span className="text-right tabular-nums">{payload.deadline}</span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Categoría:</span>
-          <span>{payload.category}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Categoría:</span>
+          <span className="min-w-0 break-words text-right">{payload.category}</span>
         </div>
       </CardContent>
       <CardFooter className="gap-2">
-        <Button variant="outline" size="sm" onClick={onCancel} className="flex-1">
+        <Button variant="outline" onClick={onCancel} className="flex-1">
           Cancelar
         </Button>
-        <Button size="sm" onClick={onConfirm} className="flex-1 bg-purple-500 hover:bg-purple-600">
+        <Button onClick={onConfirm} className="flex-1">
           Confirmar
         </Button>
       </CardFooter>

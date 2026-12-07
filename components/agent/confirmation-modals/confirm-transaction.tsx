@@ -18,18 +18,18 @@ export function ConfirmTransaction({ payload, imagePreview, onConfirm, onCancel 
   const isIncome = payload.type === 'income';
 
   return (
-    <Card className="border-2 border-purple-200 dark:border-purple-800">
+    <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base flex items-center gap-2">
+        <CardTitle className="flex flex-wrap items-center gap-2">
           Confirmar {isIncome ? 'Ingreso' : 'Gasto'}
-          <Badge variant={isIncome ? 'default' : 'destructive'} className={isIncome ? 'bg-purple-500' : ''}>
+          <Badge variant={isIncome ? 'success' : 'destructive'}>
             {isIncome ? 'Ingreso' : 'Gasto'}
           </Badge>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         {imagePreview && (
-          <div className="w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700 mb-2">
+          <div className="mb-2 w-full overflow-hidden rounded-md border bg-muted">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={imagePreview}
@@ -38,28 +38,30 @@ export function ConfirmTransaction({ payload, imagePreview, onConfirm, onCancel 
             />
           </div>
         )}
-        <div className="flex justify-between">
-          <span className="text-gray-500">Monto:</span>
-          <span className="font-semibold">{formatCurrency(payload.amount)}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Monto:</span>
+          <span className={`text-right font-semibold tabular-nums ${isIncome ? 'text-success' : 'text-foreground'}`}>
+            {formatCurrency(payload.amount)}
+          </span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Categoría:</span>
-          <span>{payload.category}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Categoría:</span>
+          <span className="min-w-0 break-words text-right">{payload.category}</span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Descripción:</span>
-          <span>{payload.description}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Descripción:</span>
+          <span className="min-w-0 break-words text-right">{payload.description}</span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Fecha:</span>
-          <span>{payload.date}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Fecha:</span>
+          <span className="text-right tabular-nums">{payload.date}</span>
         </div>
       </CardContent>
       <CardFooter className="gap-2">
-        <Button variant="outline" size="sm" onClick={onCancel} className="flex-1">
+        <Button variant="outline" onClick={onCancel} className="flex-1">
           Cancelar
         </Button>
-        <Button size="sm" onClick={onConfirm} className="flex-1 bg-purple-500 hover:bg-purple-600">
+        <Button onClick={onConfirm} className="flex-1">
           Confirmar
         </Button>
       </CardFooter>

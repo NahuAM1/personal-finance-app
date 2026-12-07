@@ -94,14 +94,8 @@ const config: Config = {
       },
       keyframes: {
         "agent-pulse": {
-          "0%, 100%": {
-            transform: "scale(1)",
-            boxShadow: "0 0 0 0 rgba(139, 92, 246, 0.3)",
-          },
-          "50%": {
-            transform: "scale(1.05)",
-            boxShadow: "0 0 16px 3px rgba(139, 92, 246, 0.25)",
-          },
+          "0%, 100%": { transform: "scale(1)" },
+          "50%": { transform: "scale(1.04)" },
         },
       },
       animation: {

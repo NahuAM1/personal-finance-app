@@ -12,13 +12,13 @@ export function AgentTTSToggle() {
       variant="ghost"
       size="icon"
       onClick={toggleVoice}
-      className="rounded-full w-8 h-8"
+      className="rounded-full"
       aria-label={voiceEnabled ? 'Desactivar voz' : 'Activar voz'}
     >
       {voiceEnabled ? (
-        <Volume2 className="w-4 h-4 text-purple-500" />
+        <Volume2 className="h-5 w-5 text-primary" />
       ) : (
-        <VolumeX className="w-4 h-4 text-gray-400" />
+        <VolumeX className="h-5 w-5 text-muted-foreground" />
       )}
     </Button>
   );

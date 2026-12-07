@@ -15,17 +15,18 @@ export function AgentFloatingButton() {
     <AccessControl allowedRoles={[USER_ROLES.PREMIUM]}>
       <button
         onClick={toggleDrawer}
-        className={`fixed bottom-above-nav right-4 z-50 lg:bottom-6 lg:right-6 w-14 h-14 rounded-full bg-gradient-to-br from-purple-500 to-violet-600 shadow-lg shadow-purple-500/30 flex items-center justify-center hover:shadow-xl hover:shadow-purple-500/40 transition-shadow duration-200 ${
+        className={`fixed bottom-above-nav right-4 z-50 lg:bottom-6 lg:right-6 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-colors duration-200 hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
           isOpen ? 'scale-0 opacity-0' : 'breathing-button'
         }`}
         aria-label="Abrir SmartPocket AI"
       >
+        {/* Monochrome logo that follows primary-foreground: white on light, near-black on dark */}
         <Image
           src={SmartPocketLogo}
           alt="SmartPocket"
           width={32}
           height={32}
-          className="brightness-0 invert"
+          className="brightness-0 invert dark:invert-0"
         />
       </button>
 
