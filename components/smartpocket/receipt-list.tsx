@@ -30,10 +30,12 @@ export function ReceiptList({ tickets, onSelectTicket, onDelete }: ReceiptListPr
 
   if (tickets.length === 0) {
     return (
-      <Card className="border-purple-200 dark:border-purple-800">
-        <CardContent className="py-12 text-center">
-          <Receipt className="h-12 w-12 text-purple-300 dark:text-purple-700 mx-auto mb-4" aria-hidden="true" />
-          <p className="text-gray-500 dark:text-gray-400">
+      <Card>
+        <CardContent className="flex flex-col items-center py-12 text-center sm:py-12">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+            <Receipt className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
+          </div>
+          <p className="max-w-xs text-sm text-muted-foreground">
             No hay tickets escaneados todavía. Sube tu primer ticket para comenzar.
           </p>
         </CardContent>
@@ -43,18 +45,18 @@ export function ReceiptList({ tickets, onSelectTicket, onDelete }: ReceiptListPr
 
   return (
     <>
-      <Card className="border-purple-200 dark:border-purple-800">
+      <Card className="overflow-hidden">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Receipt className="h-5 w-5 text-purple-600" aria-hidden="true" />
+            <Receipt className="h-5 w-5 text-primary" aria-hidden="true" />
             Mis Tickets
           </CardTitle>
           <CardDescription>
             {tickets.length} ticket{tickets.length !== 1 ? 's' : ''} escaneado{tickets.length !== 1 ? 's' : ''}
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <CardContent className="p-0 sm:p-0">
+          <div className="divide-y border-t">
             {tickets.map((ticket) => (
               <div
                 role="button"
@@ -62,30 +64,30 @@ export function ReceiptList({ tickets, onSelectTicket, onDelete }: ReceiptListPr
                 key={ticket.id}
                 onClick={() => onSelectTicket(ticket)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectTicket(ticket); } }}
-                className="w-full text-left flex items-center justify-between p-4 rounded-xl border border-purple-100 dark:border-purple-800 hover:bg-purple-50/50 dark:hover:bg-purple-900/20 cursor-pointer transition-colors group hover:shadow-md hover:shadow-purple-100/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+                className="group flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-1">
-                    <Store className="h-4 w-4 text-purple-500 flex-shrink-0" aria-hidden="true" />
-                    <p className="font-medium text-gray-900 dark:text-white truncate">
-                      {ticket.store_name}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary">
+                  <Store className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-title-sm text-foreground">
+                    {ticket.store_name}
+                  </p>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-label text-muted-foreground">
                     <Calendar className="h-3 w-3 flex-shrink-0" aria-hidden="true" />
                     <span>
                       {format(new Date(ticket.ticket_date + 'T12:00:00'), 'dd MMM yyyy', { locale: es })}
                     </span>
                   </div>
-                  <Badge variant="secondary" className="mt-2 bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 tabular-nums">
-                    ${ticket.total_amount.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
-                  </Badge>
                 </div>
+                <Badge variant="default" className="shrink-0 tabular-nums">
+                  ${ticket.total_amount.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
+                </Badge>
                 <Button
                   variant="ghost"
-                  size="sm"
+                  size="icon"
                   aria-label={`Eliminar ticket de ${ticket.store_name}`}
-                  className="opacity-0 group-hover:opacity-100 transition-opacity text-red-500 hover:text-red-700 hover:bg-red-50"
+                  className="-mr-2 shrink-0 text-destructive transition-opacity hover:bg-error-container hover:text-destructive lg:opacity-0 lg:focus-visible:opacity-100 lg:group-hover:opacity-100"
                   onClick={(e) => {
                     e.stopPropagation();
                     setTicketToDelete(ticket.id);

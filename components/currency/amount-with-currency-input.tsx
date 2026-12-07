@@ -1,6 +1,7 @@
 'use client';
 
 import { Input } from '@/components/ui/input';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { Label } from '@/components/ui/label';
 import { CurrencySelect } from '@/components/currency/currency-select';
 import { RateInput } from '@/components/currency/rate-input';
@@ -58,17 +59,15 @@ export function AmountWithCurrencyInput({
     <div className='min-w-0 space-y-2'>
       <Label htmlFor={amountId}>{label}</Label>
       <div className='grid grid-cols-[minmax(0,1fr)_auto] gap-2'>
-        <Input
+        <NumericInput
           id={amountId}
           name={amountId}
-          type='number'
-          inputMode='decimal'
           placeholder='0.00'
           value={value.amount}
           onChange={(e) => onChange({ ...value, amount: e.target.value })}
           required={required}
           min={allowNegative ? undefined : 0}
-          step='0.01'
+          allowNegative={allowNegative}
           autoComplete='off'
           disabled={isDisabled}
           className='min-w-0 tabular-nums'

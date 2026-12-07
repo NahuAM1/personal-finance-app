@@ -72,7 +72,7 @@ export function IncomeForm({ onSubmit }: IncomeFormProps) {
   };
 
   return (
-    <form onSubmit={handleSubmit} className='space-y-4'>
+    <form onSubmit={handleSubmit} className='flex flex-col gap-4'>
       <AmountWithCurrencyInput
         idPrefix='income'
         value={incomeForm}
@@ -113,7 +113,7 @@ export function IncomeForm({ onSubmit }: IncomeFormProps) {
         />
       </div>
 
-      <Button type='submit' className='w-full bg-green-600 hover:bg-green-700'>
+      <Button type='submit' size='lg' className='mt-2 w-full'>
         Registrar Ingreso
       </Button>
     </form>

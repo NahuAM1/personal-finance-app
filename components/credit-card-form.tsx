@@ -13,13 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Info } from 'lucide-react';
 import { format, addMonths } from 'date-fns';
 import type { CreditPurchase, CreditInstallment, OmitNew } from '@/types/database';
 import { AmountWithCurrencyInput } from '@/components/currency/amount-with-currency-input';
@@ -136,17 +130,18 @@ export function CreditCardForm({ onSubmit }: CreditCardFormProps) {
 
   return (
     <div className='space-y-6'>
-      <Card className='bg-blue-50 dark:bg-blue-950 border-blue-200 dark:border-blue-800'>
-        <CardHeader>
-          <CardTitle className='text-blue-800 dark:text-blue-200'>
+      <div className='flex gap-3 rounded-md bg-muted p-4'>
+        <Info className='mt-0.5 h-5 w-5 shrink-0 text-primary' aria-hidden='true' />
+        <div className='min-w-0'>
+          <h3 className='text-title-sm text-foreground'>
             ¿Cómo funciona?
-          </CardTitle>
-          <CardDescription>
+          </h3>
+          <p className='mt-1 text-sm text-muted-foreground'>
             Registra una compra en cuotas y se crearán automáticamente todas las cuotas futuras.
             Luego podrás marcar manualmente cada cuota como pagada desde la pestaña "Pagar Cuota".
-          </CardDescription>
-        </CardHeader>
-      </Card>
+          </p>
+        </div>
+      </div>
 
       <form onSubmit={handleSubmit} className='space-y-4'>
         <div className='grid gap-4 md:grid-cols-2'>
@@ -179,30 +174,32 @@ export function CreditCardForm({ onSubmit }: CreditCardFormProps) {
           </div>
         </div>
 
-        <div className='space-y-2'>
-          <Label htmlFor='credit-category'>Categoría</Label>
-          <Select value={category} onValueChange={setCategory} required>
-            <SelectTrigger>
-              <SelectValue placeholder='Selecciona una categoría' />
-            </SelectTrigger>
-            <SelectContent>
-              {creditCategories.map((cat) => (
-                <SelectItem key={cat} value={cat}>
-                  {cat}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <div className='grid gap-4 md:grid-cols-2'>
+          <div className='min-w-0 space-y-2'>
+            <Label htmlFor='credit-category'>Categoría</Label>
+            <Select value={category} onValueChange={setCategory} required>
+              <SelectTrigger>
+                <SelectValue placeholder='Selecciona una categoría' />
+              </SelectTrigger>
+              <SelectContent>
+                {creditCategories.map((cat) => (
+                  <SelectItem key={cat} value={cat}>
+                    {cat}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-        <div className='space-y-2'>
-          <Label htmlFor='credit-card'>Tarjeta (opcional)</Label>
-          <CardSelect id='credit-card' cards={cards} value={cardId} onChange={setCardId} />
-          {!cardsLoading && cards.length === 0 && (
-            <p className='text-xs text-gray-500 dark:text-gray-400'>
-              Todavía no cargaste tarjetas. Podés cargarlas en tu perfil, en “Mis tarjetas”.
-            </p>
-          )}
+          <div className='min-w-0 space-y-2'>
+            <Label htmlFor='credit-card'>Tarjeta (opcional)</Label>
+            <CardSelect id='credit-card' cards={cards} value={cardId} onChange={setCardId} />
+            {!cardsLoading && cards.length === 0 && (
+              <p className='text-label text-muted-foreground'>
+                Todavía no cargaste tarjetas. Podés cargarlas en tu perfil, en “Mis tarjetas”.
+              </p>
+            )}
+          </div>
         </div>
 
         <div className='space-y-2'>
@@ -219,24 +216,20 @@ export function CreditCardForm({ onSubmit }: CreditCardFormProps) {
         </div>
 
         {money.amount && installments && (
-          <Card className='bg-green-50 dark:bg-green-950 border-green-200 dark:border-green-800'>
-            <CardContent className='pt-6'>
-              <div className='text-center'>
-                <div className='text-sm text-green-700 dark:text-green-300'>
-                  {installments === '1' ? 'Pago único' : 'Cuota mensual'}
-                </div>
-                <div className='text-2xl font-bold text-green-800 dark:text-green-200 tabular-nums'>
-                  {formatCurrency(monthlyOriginal, currency)}
-                </div>
-                <div className='text-sm text-green-600 dark:text-green-400'>
-                  {installments === '1' ? 'pago en 1 cuota' : `durante ${installments} meses`}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <div className='rounded-md border border-brand-border bg-card p-4 text-center'>
+            <div className='text-label text-muted-foreground'>
+              {installments === '1' ? 'Pago único' : 'Cuota mensual'}
+            </div>
+            <div className='mt-1 break-words text-headline text-foreground tabular-nums'>
+              {formatCurrency(monthlyOriginal, currency)}
+            </div>
+            <div className='text-sm text-muted-foreground'>
+              {installments === '1' ? 'pago en 1 cuota' : `durante ${installments} meses`}
+            </div>
+          </div>
         )}
 
-        <Button type='submit' className='w-full bg-blue-600 hover:bg-blue-700'>
+        <Button type='submit' size='lg' className='w-full'>
           Registrar Compra en Cuotas
         </Button>
       </form>

@@ -102,34 +102,25 @@ export function LoginForm() {
   };
 
   return (
-    <div className='min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 dark:from-gray-950 dark:via-emerald-950/20 dark:to-gray-950 p-4'>
-      {/* Decorative background elements */}
-      <div className='fixed inset-0 overflow-hidden pointer-events-none'>
-        <div className='absolute -top-40 -right-40 w-80 h-80 bg-emerald-400/20 rounded-full blur-3xl' />
-        <div className='absolute -bottom-40 -left-40 w-80 h-80 bg-teal-400/20 rounded-full blur-3xl' />
-      </div>
-
-      <div className='relative w-full max-w-md space-y-8'>
+    <div className='flex min-h-dvh items-center justify-center bg-background px-4 pb-safe pt-safe'>
+      <div className='w-full max-w-md space-y-6 py-8'>
         <div className='text-center space-y-4'>
           <div className='flex justify-center'>
-            <div className='relative'>
-              <div className='absolute inset-0 bg-gradient-to-r from-emerald-400 to-teal-400 rounded-full blur-xl opacity-50' />
-              <Image src={Logo} width={88} height={88} alt='Personal Wallet logo' className='relative' />
-            </div>
+            <Image src={Logo} width={64} height={64} alt='Personal Wallet logo' />
           </div>
           <div>
-            <h1 className='text-4xl font-bold bg-gradient-to-r from-emerald-600 to-teal-600 dark:from-emerald-400 dark:to-teal-400 bg-clip-text text-transparent'>
+            <h1 className='text-headline text-foreground'>
               Personal Wallet
             </h1>
-            <p className='text-gray-600 dark:text-gray-400 mt-2'>
+            <p className='mt-1 text-sm text-muted-foreground'>
               Gestiona tus finanzas de manera inteligente
             </p>
           </div>
         </div>
 
-        <Card className='shadow-xl shadow-emerald-500/5 border-0 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl'>
+        <Card>
           <CardHeader className='space-y-1 pb-4'>
-            <CardTitle className='text-2xl text-center font-bold'>Bienvenido</CardTitle>
+            <CardTitle className='text-center text-headline-sm'>Bienvenido</CardTitle>
             <CardDescription className='text-center'>
               Inicia sesión o crea una cuenta nueva
             </CardDescription>
@@ -138,7 +129,7 @@ export function LoginForm() {
             <Button
               type='button'
               variant='outline'
-              className='w-full h-12 text-base border-2 hover:border-emerald-400 dark:hover:border-emerald-600 bg-white dark:bg-gray-900'
+              className='h-12 w-full border-border bg-card text-base text-foreground hover:bg-muted'
               onClick={handleGoogleSignIn}
               disabled={loading}
             >
@@ -151,10 +142,10 @@ export function LoginForm() {
             </Button>
             <div className='relative py-2'>
               <div className='absolute inset-0 flex items-center'>
-                <span className='w-full border-t border-gray-200 dark:border-gray-700' />
+                <span className='w-full border-t' />
               </div>
               <div className='relative flex justify-center text-xs uppercase'>
-                <span className='bg-white/80 dark:bg-gray-900/80 px-4 text-gray-500 font-medium'>
+                <span className='bg-card px-3 text-label text-muted-foreground'>
                   O continúa con email
                 </span>
               </div>
@@ -198,7 +189,7 @@ export function LoginForm() {
                         type='button'
                         variant='ghost'
                         size='sm'
-                        className='absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent'
+                        className='absolute right-0 top-0 h-full w-11 px-0 text-muted-foreground hover:bg-transparent hover:text-foreground'
                         onClick={() => setShowPassword(!showPassword)}
                         aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                         aria-pressed={showPassword}
@@ -211,7 +202,7 @@ export function LoginForm() {
                       </Button>
                     </div>
                   </div>
-                  <Button type='submit' className='w-full' disabled={loading}>
+                  <Button type='submit' className='h-12 w-full' disabled={loading}>
                     {loading ? (
                       <Loader2 className='h-4 w-4 animate-spin mr-2' />
                     ) : (
@@ -255,7 +246,7 @@ export function LoginForm() {
                         type='button'
                         variant='ghost'
                         size='sm'
-                        className='absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent'
+                        className='absolute right-0 top-0 h-full w-11 px-0 text-muted-foreground hover:bg-transparent hover:text-foreground'
                         onClick={() => setShowPassword(!showPassword)}
                         aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                         aria-pressed={showPassword}
@@ -268,14 +259,14 @@ export function LoginForm() {
                       </Button>
                     </div>
                     {password.length < 6 && (
-                      <p className='text-xs text-gray-500'>
+                      <p className='text-label text-muted-foreground'>
                         Mínimo 6 caracteres
                       </p>
                     )}
                   </div>
                   <Button
                     type='submit'
-                    className='w-full'
+                    className='h-12 w-full'
                     disabled={loading || cooldown > 0}
                   >
                     {loading ? (
@@ -289,14 +280,14 @@ export function LoginForm() {
               </TabsContent>
             </Tabs>
 
-            <div className='bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/50 dark:to-teal-950/50 p-4 rounded-xl border border-emerald-200/50 dark:border-emerald-800/50'>
+            <div className='rounded-md border bg-muted p-4'>
               <div className='flex items-start gap-3'>
-                <div className='p-2 bg-emerald-100 dark:bg-emerald-900 rounded-lg'>
-                  <Shield className='h-4 w-4 text-emerald-600 dark:text-emerald-400' aria-hidden="true" />
+                <div className='rounded-sm bg-brand-soft p-2'>
+                  <Shield className='h-4 w-4 text-primary' aria-hidden="true" />
                 </div>
                 <div className='text-sm'>
-                  <p className='font-semibold text-emerald-800 dark:text-emerald-200 mb-1'>Seguridad garantizada</p>
-                  <p className='text-emerald-700 dark:text-emerald-300 leading-relaxed'>
+                  <p className='mb-1 font-semibold text-foreground'>Seguridad garantizada</p>
+                  <p className='leading-relaxed text-muted-foreground'>
                     Tus datos financieros están protegidos con encriptación de
                     nivel bancario.
                   </p>
@@ -306,7 +297,7 @@ export function LoginForm() {
           </CardContent>
         </Card>
 
-        <p className='text-center text-sm text-gray-500 dark:text-gray-400'>
+        <p className='text-center text-label text-muted-foreground'>
           Al continuar, aceptas nuestros términos de servicio y política de privacidad.
         </p>
       </div>

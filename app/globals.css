@@ -2,127 +2,176 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
-}
-
+/*
+ * Design tokens from the Stitch "Personal Wallet" design system.
+ * Light and dark palettes share the same names; next-themes toggles the `dark` class.
+ */
 @layer base {
   :root {
     --background: 0 0% 98%;
-    --foreground: 142 40% 10%;
+    --foreground: 145 62% 14%;
     --card: 0 0% 100%;
-    --card-foreground: 142 40% 10%;
+    --card-foreground: 145 62% 14%;
     --popover: 0 0% 100%;
-    --popover-foreground: 142 40% 10%;
-    --primary: 142 70% 35%;
+    --popover-foreground: 145 62% 14%;
+    --primary: 146 100% 21%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 142 30% 95%;
-    --secondary-foreground: 142 40% 20%;
-    --muted: 142 20% 96%;
-    --muted-foreground: 142 10% 45%;
-    --accent: 142 50% 92%;
-    --accent-foreground: 142 50% 25%;
-    --destructive: 0 84% 60%;
+    --secondary: 109 42% 93%;
+    --secondary-foreground: 145 62% 14%;
+    --muted: 135 17% 95%;
+    --muted-foreground: 138 25% 32%;
+    --subtle: 120 7% 36%;
+    --accent: 109 42% 93%;
+    --accent-foreground: 146 100% 21%;
+    --destructive: 0 75% 42%;
     --destructive-foreground: 0 0% 100%;
-    --border: 142 20% 88%;
-    --input: 142 20% 88%;
-    --ring: 142 70% 35%;
-    --chart-1: 142 70% 45%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 70% 50%;
-    --chart-4: 43 90% 55%;
-    --chart-5: 340 75% 55%;
-    --radius: 0.75rem;
+    --border: 130 12% 90%;
+    --input: 130 12% 90%;
+    --ring: 142 67% 37%;
 
-    /* Custom colors */
-    --success: 142 70% 45%;
-    --warning: 38 92% 50%;
-    --info: 199 89% 48%;
+    --brand: 142 67% 37%;
+    --brand-foreground: 0 0% 100%;
+    --brand-soft: 109 42% 93%;
+    --brand-border: 112 12% 76%;
+    --success: 146 100% 21%;
+    --warning: 32 100% 35%;
+    --warning-container: 21 100% 95%;
+    --on-warning-container: 30 100% 15%;
+    --error-container: 9 100% 96%;
+    --on-error-container: 357 100% 21%;
+    --info: 199 89% 38%;
+
+    --chart-1: 142 67% 37%;
+    --chart-2: 173 58% 36%;
+    --chart-3: 199 70% 45%;
+    --chart-4: 38 90% 50%;
+    --chart-5: 340 65% 50%;
+    --chart-6: 262 52% 55%;
+    --chart-7: 22 85% 52%;
+    --chart-8: 84 60% 38%;
+    --chart-9: 226 60% 55%;
+    --chart-10: 215 16% 47%;
+
+    --radius: 0.75rem;
+    --bottom-nav-height: 4rem;
   }
 
   .dark {
-    --background: 142 20% 6%;
-    --foreground: 142 10% 95%;
-    --card: 142 20% 9%;
-    --card-foreground: 142 10% 95%;
-    --popover: 142 20% 9%;
-    --popover-foreground: 142 10% 95%;
-    --primary: 142 70% 45%;
-    --primary-foreground: 142 40% 10%;
-    --secondary: 142 20% 15%;
-    --secondary-foreground: 142 10% 90%;
-    --muted: 142 20% 15%;
-    --muted-foreground: 142 10% 60%;
-    --accent: 142 30% 18%;
-    --accent-foreground: 142 50% 80%;
-    --destructive: 0 62% 50%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 142 20% 18%;
-    --input: 142 20% 18%;
-    --ring: 142 70% 45%;
-    --chart-1: 142 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 199 70% 55%;
-    --chart-4: 43 90% 60%;
-    --chart-5: 340 75% 60%;
+    --background: 140 29% 6%;
+    --foreground: 109 42% 93%;
+    --card: 140 25% 9%;
+    --card-foreground: 109 42% 93%;
+    --popover: 140 25% 9%;
+    --popover-foreground: 109 42% 93%;
+    --primary: 136 49% 53%;
+    --primary-foreground: 138 100% 6%;
+    --secondary: 143 54% 14%;
+    --secondary-foreground: 109 42% 93%;
+    --muted: 143 24% 13%;
+    --muted-foreground: 133 33% 73%;
+    --subtle: 135 24% 63%;
+    --accent: 143 54% 14%;
+    --accent-foreground: 136 49% 53%;
+    --destructive: 6 100% 75%;
+    --destructive-foreground: 357 100% 21%;
+    --border: 141 23% 17%;
+    --input: 141 23% 17%;
+    --ring: 140 59% 41%;
+
+    --brand: 140 59% 41%;
+    --brand-foreground: 138 100% 6%;
+    --brand-soft: 143 54% 14%;
+    --brand-border: 140 35% 23%;
+    --success: 136 49% 53%;
+    --warning: 30 95% 57%;
+    --warning-container: 33 85% 13%;
+    --on-warning-container: 26 100% 88%;
+    --error-container: 4 64% 18%;
+    --on-error-container: 6 100% 92%;
+    --info: 199 80% 60%;
+
+    --chart-1: 136 49% 53%;
+    --chart-2: 165 55% 48%;
+    --chart-3: 199 70% 58%;
+    --chart-4: 38 90% 60%;
+    --chart-5: 340 70% 62%;
+    --chart-6: 262 60% 70%;
+    --chart-7: 22 85% 62%;
+    --chart-8: 84 55% 55%;
+    --chart-9: 226 70% 70%;
+    --chart-10: 215 20% 65%;
   }
 }
 
-/* SmartPocket purple theme scope */
+/* SmartPocket keeps its purple identity on top of the same token names */
 .smartpocket {
-  --background: 271 40% 98%;
-  --foreground: 271 40% 10%;
+  --background: 270 20% 98%;
+  --foreground: 271 40% 12%;
   --card: 0 0% 100%;
-  --card-foreground: 271 40% 10%;
+  --card-foreground: 271 40% 12%;
   --popover: 0 0% 100%;
-  --popover-foreground: 271 40% 10%;
-  --primary: 271 70% 50%;
+  --popover-foreground: 271 40% 12%;
+  --primary: 271 65% 42%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 271 30% 95%;
-  --secondary-foreground: 271 40% 20%;
-  --muted: 271 20% 96%;
-  --muted-foreground: 271 10% 45%;
-  --accent: 271 50% 92%;
-  --accent-foreground: 271 50% 25%;
-  --destructive: 0 84% 60%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 271 20% 88%;
-  --input: 271 20% 88%;
-  --ring: 271 70% 50%;
-  --chart-1: 271 70% 50%;
-  --chart-2: 280 58% 55%;
-  --chart-3: 260 70% 55%;
-  --chart-4: 290 60% 50%;
-  --chart-5: 300 55% 50%;
+  --secondary: 271 45% 95%;
+  --secondary-foreground: 271 40% 12%;
+  --muted: 270 20% 95%;
+  --muted-foreground: 271 15% 38%;
+  --subtle: 271 8% 42%;
+  --accent: 271 45% 95%;
+  --accent-foreground: 271 65% 42%;
+  --border: 270 15% 90%;
+  --input: 270 15% 90%;
+  --ring: 271 65% 50%;
+  --brand: 271 65% 50%;
+  --brand-foreground: 0 0% 100%;
+  --brand-soft: 271 45% 95%;
+  --brand-border: 271 25% 80%;
+  --chart-1: 271 65% 50%;
+  --chart-2: 285 55% 55%;
+  --chart-3: 255 65% 58%;
+  --chart-4: 300 50% 50%;
+  --chart-5: 320 55% 55%;
+  --chart-6: 200 60% 48%;
+  --chart-7: 38 85% 52%;
+  --chart-8: 160 50% 40%;
+  --chart-9: 345 65% 55%;
+  --chart-10: 215 16% 50%;
 }
 
 .dark .smartpocket {
-  --background: 271 20% 6%;
-  --foreground: 271 10% 95%;
-  --card: 271 20% 9%;
-  --card-foreground: 271 10% 95%;
-  --popover: 271 20% 9%;
-  --popover-foreground: 271 10% 95%;
-  --primary: 271 70% 55%;
-  --primary-foreground: 271 40% 10%;
-  --secondary: 271 20% 15%;
-  --secondary-foreground: 271 10% 90%;
-  --muted: 271 20% 15%;
-  --muted-foreground: 271 10% 60%;
-  --accent: 271 30% 18%;
-  --accent-foreground: 271 50% 80%;
-  --destructive: 0 62% 50%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 271 20% 18%;
-  --input: 271 20% 18%;
-  --ring: 271 70% 55%;
-  --chart-1: 271 70% 55%;
-  --chart-2: 280 60% 55%;
-  --chart-3: 260 70% 60%;
-  --chart-4: 290 60% 55%;
-  --chart-5: 300 55% 55%;
+  --background: 271 25% 7%;
+  --foreground: 271 30% 94%;
+  --card: 271 22% 10%;
+  --card-foreground: 271 30% 94%;
+  --popover: 271 22% 10%;
+  --popover-foreground: 271 30% 94%;
+  --primary: 271 75% 72%;
+  --primary-foreground: 271 60% 12%;
+  --secondary: 271 30% 16%;
+  --secondary-foreground: 271 30% 94%;
+  --muted: 271 20% 14%;
+  --muted-foreground: 271 20% 72%;
+  --subtle: 271 12% 62%;
+  --accent: 271 30% 16%;
+  --accent-foreground: 271 75% 72%;
+  --border: 271 18% 19%;
+  --input: 271 18% 19%;
+  --ring: 271 70% 62%;
+  --brand: 271 70% 62%;
+  --brand-foreground: 271 60% 12%;
+  --brand-soft: 271 30% 16%;
+  --brand-border: 271 25% 28%;
+  --chart-1: 271 75% 68%;
+  --chart-2: 285 60% 65%;
+  --chart-3: 255 70% 70%;
+  --chart-4: 300 55% 62%;
+  --chart-5: 320 60% 65%;
+  --chart-6: 200 65% 62%;
+  --chart-7: 38 85% 62%;
+  --chart-8: 160 50% 55%;
+  --chart-9: 345 70% 68%;
+  --chart-10: 215 20% 65%;
 }
 
 @layer base {
@@ -130,9 +179,14 @@
     @apply border-border;
   }
 
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
+    overscroll-behavior-y: none;
   }
 
   /* Respect user's motion preferences */
@@ -147,17 +201,10 @@
     }
   }
 
-  /* Tabular numbers for financial data alignment */
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Better text wrapping for headings */
   h1, h2, h3, h4, h5, h6 {
     text-wrap: balance;
   }
 
-  /* Smooth scrolling when motion is OK */
   @media (prefers-reduced-motion: no-preference) {
     html {
       scroll-behavior: smooth;
@@ -166,111 +213,43 @@
 }
 
 @layer components {
-  /* Glass morphism effect */
   .glass {
-    @apply bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl;
-  }
-
-  /* Gradient text */
-  .gradient-text {
-    @apply bg-gradient-to-r from-emerald-600 to-teal-600 dark:from-emerald-400 dark:to-teal-400 bg-clip-text text-transparent;
-  }
-
-  /* Card hover effect */
-  .card-hover {
-    @apply transition-all duration-300 ease-out hover:shadow-lg hover:shadow-emerald-500/10 hover:-translate-y-0.5;
-  }
-
-  /* Stat card styles */
-  .stat-card {
-    @apply relative overflow-hidden;
-  }
-
-  .stat-card::before {
-    content: '';
-    @apply absolute inset-0 bg-gradient-to-br from-white/50 to-transparent dark:from-white/5 pointer-events-none;
-  }
-
-  /* Animated gradient background */
-  .animated-gradient {
-    background-size: 200% 200%;
-    animation: gradient-shift 8s ease infinite;
-  }
-
-  @keyframes gradient-shift {
-    0%, 100% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-  }
-
-  /* Shimmer effect for loading */
-  .shimmer {
-    @apply relative overflow-hidden;
-  }
-
-  .shimmer::after {
-    content: '';
-    @apply absolute inset-0 -translate-x-full;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
-    animation: shimmer 2s infinite;
-  }
-
-  @keyframes shimmer {
-    100% { transform: translateX(100%); }
-  }
-
-  /* Better focus rings */
-  .focus-ring {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background;
-  }
-
-  /* Smooth button press */
-  .btn-press {
-    @apply transition-transform duration-100 active:scale-[0.98];
-  }
-
-  /* Badge glow effect */
-  .badge-glow {
-    @apply shadow-sm shadow-current/25;
-  }
-
-  /* Number highlight */
-  .number-highlight {
-    @apply tabular-nums font-semibold tracking-tight;
-  }
-
-  /* Section divider */
-  .section-divider {
-    @apply relative;
-  }
-
-  .section-divider::after {
-    content: '';
-    @apply absolute bottom-0 left-1/2 -translate-x-1/2 w-12 h-0.5 bg-gradient-to-r from-transparent via-emerald-500 to-transparent;
+    @apply bg-background/80 backdrop-blur-xl;
   }
 }
 
-/* Custom scrollbar */
 @layer utilities {
-  .scrollbar-thin {
-    scrollbar-width: thin;
-    scrollbar-color: hsl(var(--muted-foreground)) transparent;
+  /* Safe areas for the standalone PWA (notch and home indicator) */
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
   }
 
-  .scrollbar-thin::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
-  .scrollbar-thin::-webkit-scrollbar-track {
-    background: transparent;
+  .pl-safe {
+    padding-left: env(safe-area-inset-left);
   }
 
-  .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--muted-foreground) / 0.3);
-    border-radius: 3px;
+  .pr-safe {
+    padding-right: env(safe-area-inset-right);
   }
 
-  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background-color: hsl(var(--muted-foreground) / 0.5);
+  /* Leaves room for the fixed bottom navigation on mobile */
+  .pb-bottom-nav {
+    padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 1.5rem);
+  }
+
+  .bottom-above-nav {
+    bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 1rem);
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
   }
 }

@@ -3,6 +3,7 @@
 import type { SavingsDepositPayload } from '@/types/agent';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import { useCurrency } from '@/hooks/use-currency';
 
 interface ConfirmSavingsDepositProps {
@@ -16,43 +17,38 @@ export function ConfirmSavingsDeposit({ payload, onConfirm, onCancel }: ConfirmS
   const progress = Math.min(100, payload.progressPercent);
 
   return (
-    <Card className="border-2 border-green-200 dark:border-green-800">
+    <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">Depositar en Meta de Ahorro</CardTitle>
+        <CardTitle>Depositar en Meta de Ahorro</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        <div className="flex justify-between">
-          <span className="text-gray-500">Meta:</span>
-          <span className="font-semibold">{payload.goalName}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Meta:</span>
+          <span className="min-w-0 break-words text-right font-semibold">{payload.goalName}</span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Depósito:</span>
-          <span className="font-semibold text-green-600 dark:text-green-400">
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Depósito:</span>
+          <span className="text-right font-semibold tabular-nums text-success">
             +{formatCurrency(payload.depositAmount)}
           </span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Nuevo total:</span>
-          <span className="font-semibold">{formatCurrency(payload.newTotal)}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Nuevo total:</span>
+          <span className="text-right font-semibold tabular-nums">{formatCurrency(payload.newTotal)}</span>
         </div>
         <div className="space-y-1">
-          <div className="flex justify-between text-xs text-gray-500">
+          <div className="flex justify-between text-label text-muted-foreground">
             <span>Progreso</span>
-            <span>{progress}%</span>
+            <span className="tabular-nums">{progress}%</span>
           </div>
-          <div className="h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-green-500 rounded-full transition-all"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
+          <Progress value={progress} />
         </div>
       </CardContent>
       <CardFooter className="gap-2">
-        <Button variant="outline" size="sm" onClick={onCancel} className="flex-1">
+        <Button variant="outline" onClick={onCancel} className="flex-1">
           Cancelar
         </Button>
-        <Button size="sm" onClick={onConfirm} className="flex-1 bg-green-500 hover:bg-green-600 text-white">
+        <Button onClick={onConfirm} className="flex-1">
           Confirmar
         </Button>
       </CardFooter>

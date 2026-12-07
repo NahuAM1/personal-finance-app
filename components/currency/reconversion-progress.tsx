@@ -23,7 +23,7 @@ export function ReconversionProgress({ className }: { className?: string }) {
 
   return (
     <div
-      className={`min-w-0 space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 ${className ?? ''}`}
+      className={`min-w-0 space-y-2 rounded-md bg-warning-container p-3 text-sm text-warning-on-container ${className ?? ''}`}
       role='status'
       aria-live='polite'
     >

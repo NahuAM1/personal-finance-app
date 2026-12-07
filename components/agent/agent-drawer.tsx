@@ -54,16 +54,16 @@ export function AgentDrawer() {
         aria-hidden="true"
       />
 
-      {/* Drawer */}
-      <div className="fixed px-4 bottom-0 left-0 right-0 z-50 flex justify-center">
-        <div className="w-full max-w-lg max-h-[85vh] bg-gray-50 dark:bg-gray-900 rounded-t-2xl shadow-2xl flex flex-col animate-in slide-in-from-bottom duration-300">
+      {/* Drawer: bottom sheet on mobile, floating panel above the agent button on desktop */}
+      <div className="fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 lg:inset-x-auto lg:bottom-6 lg:right-6 lg:px-0">
+        <div className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-xl border border-b-0 bg-background shadow-lg animate-in slide-in-from-bottom duration-300 lg:max-h-[min(40rem,calc(100dvh-3rem))] lg:w-[26rem] lg:rounded-xl lg:border-b">
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-            <div className="flex items-center gap-3">
+          <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+            <div className="flex min-w-0 items-center gap-3">
               <AgentAvatar isSpeaking={isSpeaking} size={40} />
-              <div>
-                <h2 className="font-semibold text-sm text-gray-900 dark:text-gray-100">SmartPocket AI</h2>
-                <p className="text-xs text-gray-500">
+              <div className="min-w-0">
+                <h2 className="truncate text-title-sm text-foreground">SmartPocket AI</h2>
+                <p className="truncate text-label text-muted-foreground">
                   {status === 'idle' && 'Listo para ayudarte'}
                   {status === 'listening' && 'Escuchando...'}
                   {status === 'classifying' && 'Analizando...'}
@@ -75,16 +75,16 @@ export function AgentDrawer() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               <AgentTTSToggle />
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={toggleDrawer}
-                className="rounded-full w-8 h-8"
+                className="rounded-full"
                 aria-label="Cerrar agente"
               >
-                <X className="w-4 h-4" />
+                <X className="h-5 w-5" />
               </Button>
             </div>
           </div>
@@ -103,7 +103,7 @@ export function AgentDrawer() {
                 {/* Loading indicator */}
                 {isProcessing && (
                   <div className="flex justify-center py-2">
-                    <Loader2 className="w-5 h-5 animate-spin text-purple-500" />
+                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
                   </div>
                 )}
 
@@ -162,7 +162,7 @@ export function AgentDrawer() {
 
           {/* Footer - Microphone (hidden during scanning) */}
           {!scannerActive && (
-            <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-700 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <AgentMicrophone
                 onTranscription={sendTranscription}
                 disabled={isProcessing || status === 'confirming'}

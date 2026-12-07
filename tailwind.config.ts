@@ -49,23 +49,58 @@ const config: Config = {
           "3": "hsl(var(--chart-3))",
           "4": "hsl(var(--chart-4))",
           "5": "hsl(var(--chart-5))",
+          "6": "hsl(var(--chart-6))",
+          "7": "hsl(var(--chart-7))",
+          "8": "hsl(var(--chart-8))",
+          "9": "hsl(var(--chart-9))",
+          "10": "hsl(var(--chart-10))",
         },
+        subtle: "hsl(var(--subtle))",
+        brand: {
+          DEFAULT: "hsl(var(--brand))",
+          foreground: "hsl(var(--brand-foreground))",
+          soft: "hsl(var(--brand-soft))",
+          border: "hsl(var(--brand-border))",
+        },
+        success: "hsl(var(--success))",
+        warning: {
+          DEFAULT: "hsl(var(--warning))",
+          container: "hsl(var(--warning-container))",
+          "on-container": "hsl(var(--on-warning-container))",
+        },
+        error: {
+          container: "hsl(var(--error-container))",
+          "on-container": "hsl(var(--on-error-container))",
+        },
+        info: "hsl(var(--info))",
       },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
+        xl: "calc(var(--radius) + 8px)",
+        lg: "calc(var(--radius) + 4px)",
+        md: "var(--radius)",
         sm: "calc(var(--radius) - 4px)",
+      },
+      fontFamily: {
+        sans: ["var(--font-geist-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"],
+      },
+      fontSize: {
+        "display": ["2.25rem", { lineHeight: "2.75rem", letterSpacing: "-0.047rem", fontWeight: "700" }],
+        "display-mobile": ["1.875rem", { lineHeight: "2.25rem", letterSpacing: "-0.031rem", fontWeight: "700" }],
+        "headline": ["1.375rem", { lineHeight: "1.75rem", letterSpacing: "-0.016rem", fontWeight: "600" }],
+        "headline-sm": ["1.125rem", { lineHeight: "1.5rem", letterSpacing: "-0.0125rem", fontWeight: "600" }],
+        "title": ["1rem", { lineHeight: "1.375rem", letterSpacing: "-0.006rem", fontWeight: "600" }],
+        "title-sm": ["0.875rem", { lineHeight: "1.25rem", fontWeight: "600" }],
+        "label": ["0.75rem", { lineHeight: "1rem", fontWeight: "500" }],
+        "label-sm": ["0.6875rem", { lineHeight: "0.875rem", fontWeight: "500" }],
+      },
+      height: {
+        "bottom-nav": "var(--bottom-nav-height)",
       },
       keyframes: {
         "agent-pulse": {
-          "0%, 100%": {
-            transform: "scale(1)",
-            boxShadow: "0 0 0 0 rgba(139, 92, 246, 0.3)",
-          },
-          "50%": {
-            transform: "scale(1.05)",
-            boxShadow: "0 0 16px 3px rgba(139, 92, 246, 0.25)",
-          },
+          "0%, 100%": { transform: "scale(1)" },
+          "50%": { transform: "scale(1.04)" },
         },
       },
       animation: {

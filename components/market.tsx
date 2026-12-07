@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import {
   Card,
   CardContent,
@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   TrendingUp,
@@ -19,6 +20,7 @@ import {
   Star,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
 interface DolarData {
   casa: string;
@@ -100,6 +102,134 @@ interface CryptoResponse {
   trending: CryptoItem[];
   dailyRaisers: CryptoItem[];
   dailyFallers: CryptoItem[];
+}
+
+// Dollar quote highlighted in the quotes grid (MEP, as in the Stitch mockup).
+const HIGHLIGHTED_DOLAR = 'bolsa';
+
+/** Percent change with a trend icon: success for gains, destructive for losses. */
+function ChangeValue({ value, className }: { value: number; className?: string }) {
+  return (
+    <span
+      className={cn(
+        'flex items-center justify-end gap-1 font-semibold',
+        value >= 0 ? 'text-success' : 'text-destructive',
+        className
+      )}
+    >
+      {value >= 0 ? (
+        <TrendingUp className='h-3 w-3' aria-hidden='true' />
+      ) : (
+        <TrendingDown className='h-3 w-3' aria-hidden='true' />
+      )}
+      {value.toFixed(2)}%
+    </span>
+  );
+}
+
+/** Bordered list of quote rows with a column header; columns align from md up. */
+function QuoteList({
+  nameLabel,
+  priceLabel,
+  changeLabel,
+  children,
+}: {
+  nameLabel: string;
+  priceLabel: string;
+  changeLabel: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className='overflow-hidden rounded-md border'>
+      <div className='flex items-end justify-between gap-3 border-b bg-muted px-4 py-2 text-label text-muted-foreground'>
+        <span>{nameLabel}</span>
+        <span className='flex flex-col items-end md:flex-row md:items-center md:gap-6'>
+          <span className='md:w-36 md:text-right'>{priceLabel}</span>
+          <span className='md:w-24 md:text-right'>{changeLabel}</span>
+        </span>
+      </div>
+      <ul className='divide-y'>{children}</ul>
+    </div>
+  );
+}
+
+/**
+ * Price and change of a quote row: stacked on mobile, side by side from md up.
+ * `compact` keeps them stacked at every width (narrow columns).
+ */
+function QuoteValues({
+  price,
+  change,
+  compact = false,
+}: {
+  price: ReactNode;
+  change: ReactNode;
+  compact?: boolean;
+}) {
+  return (
+    <span
+      className={cn(
+        'flex shrink-0 flex-col items-end gap-0.5',
+        !compact && 'md:flex-row md:items-center md:gap-6'
+      )}
+    >
+      <span className={cn('text-title-sm text-foreground tabular-nums', !compact && 'md:w-36 md:text-right')}>
+        {price}
+      </span>
+      <span className={cn('flex justify-end text-label tabular-nums', !compact && 'md:w-24 md:text-sm')}>
+        {change}
+      </span>
+    </span>
+  );
+}
+
+/** Selectable crypto row: icon, names, price and change. */
+function CryptoRow({
+  crypto,
+  selected,
+  onSelect,
+  change,
+  compact = false,
+}: {
+  crypto: CryptoItem;
+  selected: boolean;
+  onSelect: (instrumentId: number) => void;
+  change: ReactNode;
+  compact?: boolean;
+}) {
+  return (
+    <li>
+      <button
+        type='button'
+        onClick={() => onSelect(crypto.instrumentId)}
+        className={cn(
+          'flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          selected ? 'bg-brand-soft' : 'hover:bg-muted/50'
+        )}
+      >
+        <span className='flex min-w-0 items-center gap-3'>
+          <img
+            src={crypto.iconUrl}
+            alt={crypto.displayName}
+            className='h-10 w-10 shrink-0 rounded-full'
+          />
+          <span className='min-w-0'>
+            <span className='block truncate text-title-sm text-foreground'>{crypto.name}</span>
+            <span className='block truncate text-label text-muted-foreground'>{crypto.displayName}</span>
+          </span>
+        </span>
+        <QuoteValues
+          price={
+            <>
+              US${' '}{crypto.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: crypto.aboveDollarPrecision })}
+            </>
+          }
+          change={change}
+          compact={compact}
+        />
+      </button>
+    </li>
+  );
 }
 
 export function Market() {
@@ -306,25 +436,26 @@ export function Market() {
     <div className='space-y-6'>
       <Card>
         <CardHeader>
-          <div className='flex items-center justify-between'>
-            <div>
+          <div className='flex flex-wrap items-start justify-between gap-3'>
+            <div className='min-w-0'>
               <CardTitle className='flex items-center gap-2'>
-                <DollarSign className='h-5 w-5' />
+                <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary'>
+                  <DollarSign className='h-5 w-5' aria-hidden='true' />
+                </span>
                 Mercado en Tiempo Real
               </CardTitle>
-              <CardDescription>
+              <CardDescription className='mt-1'>
                 Información actualizada del mercado financiero argentino
               </CardDescription>
             </div>
             <Button
               onClick={() => fetchData(activeTab)}
               variant='outline'
-              size='sm'
               disabled={loading}
               aria-label='Actualizar datos del mercado'
             >
               <RefreshCw
-                className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`}
+                className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
               Actualizar
@@ -333,7 +464,7 @@ export function Market() {
         </CardHeader>
         <CardContent>
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className='grid w-full grid-cols-3 md:grid-cols-5 h-auto'>
+            <TabsList className='flex w-full justify-start overflow-x-auto scrollbar-none [&>button]:w-auto [&>button]:flex-1 [&>button]:shrink-0'>
               <TabsTrigger value='dolar'>Dólar</TabsTrigger>
               <TabsTrigger value='cedears'>CEDEARs</TabsTrigger>
               <TabsTrigger value='bonos'>Bonos</TabsTrigger>
@@ -342,187 +473,138 @@ export function Market() {
             </TabsList>
 
             <TabsContent value='dolar' className='space-y-4'>
-              <div className='space-y-3'>
-                {dolarData.map((dolar) => (
-                  <div
-                    key={dolar.casa}
-                    className='flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800 rounded-lg'
-                  >
-                    <div className='font-semibold text-lg'>{dolar.nombre}</div>
-                    <div className='flex gap-8 items-center'>
-                      <div className='text-right'>
-                        <div className='text-xs text-gray-500 mb-1'>Compra</div>
-                        <div className='text-lg font-semibold text-green-600 tabular-nums'>
-                          ${'\u00A0'}{dolar.compra.toLocaleString()}
-                        </div>
+              <div className='grid grid-cols-2 gap-3 lg:grid-cols-3'>
+                {dolarData.map((dolar) => {
+                  const highlighted = dolar.casa === HIGHLIGHTED_DOLAR;
+                  return (
+                    <div
+                      key={dolar.casa}
+                      className={cn(
+                        'min-w-0 space-y-3 rounded-md p-3 sm:p-4',
+                        highlighted ? 'border border-brand-border bg-brand-soft' : 'bg-muted'
+                      )}
+                    >
+                      <div className={cn('truncate text-title-sm', highlighted ? 'text-primary' : 'text-foreground')}>
+                        {dolar.nombre}
                       </div>
-                      <div className='text-right'>
-                        <div className='text-xs text-gray-500 mb-1'>Venta</div>
-                        <div className='text-lg font-semibold text-red-600 tabular-nums'>
-                          ${'\u00A0'}{dolar.venta.toLocaleString()}
+                      <div className='space-y-1'>
+                        <div className='flex flex-wrap items-baseline justify-between gap-x-2'>
+                          <span className='text-label text-muted-foreground'>Compra</span>
+                          <span className='text-title-sm text-foreground tabular-nums'>
+                            ${' '}{dolar.compra.toLocaleString()}
+                          </span>
+                        </div>
+                        <div className='flex flex-wrap items-baseline justify-between gap-x-2'>
+                          <span className='text-label text-muted-foreground'>Venta</span>
+                          <span className='text-title-sm text-foreground tabular-nums'>
+                            ${' '}{dolar.venta.toLocaleString()}
+                          </span>
                         </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </TabsContent>
 
             <TabsContent value='cedears' className='space-y-4'>
-              <div className='mb-4'>
+              <div>
                 <label htmlFor='search-cedears' className='sr-only'>Buscar CEDEARs</label>
-                <input
+                <Input
                   id='search-cedears'
                   name='search-cedears'
                   type='search'
                   placeholder='Buscar por ticker…'
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className='w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
                   autoComplete='off'
                   spellCheck={false}
                 />
               </div>
-              <div className='overflow-x-auto'>
-                <table className='w-full'>
-                  <thead>
-                    <tr className='border-b border-gray-200 dark:border-gray-700'>
-                      <th className='text-left py-3 px-4'>Ticker</th>
-                      <th className='text-right py-3 px-4'>Precio ARS</th>
-                      <th className='text-right py-3 px-4'>Cambio %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filterData(cedearData).slice(0, 20).map((cedear) => (
-                      <tr
-                        key={cedear.ticker}
-                        className='border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800'
-                      >
-                        <td className='py-3 px-4 font-semibold'>
-                          {cedear.ticker}
-                        </td>
-                        <td className='py-3 px-4 text-right font-medium tabular-nums'>
-                          ${'\u00A0'}{cedear.price_ars?.toLocaleString() || '-'}
-                        </td>
-                        <td className='py-3 px-4 text-right tabular-nums'>
-                          {cedear.change_ars !== undefined ? (
-                            <span
-                              className={`flex items-center justify-end gap-1 font-semibold ${
-                                cedear.change_ars >= 0
-                                  ? 'text-green-600'
-                                  : 'text-red-600'
-                              }`}
-                            >
-                              {cedear.change_ars >= 0 ? (
-                                <TrendingUp className='h-3 w-3' aria-hidden="true" />
-                              ) : (
-                                <TrendingDown className='h-3 w-3' aria-hidden="true" />
-                              )}
-                              {cedear.change_ars.toFixed(2)}%
-                            </span>
-                          ) : '-'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <QuoteList nameLabel='Ticker' priceLabel='Precio ARS' changeLabel='Cambio %'>
+                {filterData(cedearData).slice(0, 20).map((cedear) => (
+                  <li
+                    key={cedear.ticker}
+                    className='flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/50'
+                  >
+                    <span className='min-w-0 truncate text-title-sm text-foreground'>
+                      {cedear.ticker}
+                    </span>
+                    <QuoteValues
+                      price={<>${' '}{cedear.price_ars?.toLocaleString() || '-'}</>}
+                      change={cedear.change_ars !== undefined ? <ChangeValue value={cedear.change_ars} /> : '-'}
+                    />
+                  </li>
+                ))}
+              </QuoteList>
             </TabsContent>
 
             <TabsContent value='bonos' className='space-y-4'>
-              <div className='mb-4'>
+              <div>
                 <label htmlFor='search-bonos' className='sr-only'>Buscar Bonos</label>
-                <input
+                <Input
                   id='search-bonos'
                   name='search-bonos'
                   type='search'
                   placeholder='Buscar por ticker…'
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className='w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
                   autoComplete='off'
                   spellCheck={false}
                 />
               </div>
-              <div className='overflow-x-auto'>
-                <table className='w-full text-sm'>
-                  <thead>
-                    <tr className='border-b border-gray-200 dark:border-gray-700'>
-                      <th className='text-left py-3 px-4'>Ticker</th>
-                      <th className='text-right py-3 px-4'>Precio ARS</th>
-                      <th className='text-right py-3 px-4'>Cambio %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filterData(bonoData).map((bono) => (
-                      <tr
-                        key={bono.ticker}
-                        className='border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800'
-                      >
-                        <td className='py-3 px-4 font-semibold'>
-                          {bono.ticker}
-                        </td>
-                        <td className='py-3 px-4 text-right font-medium tabular-nums'>
-                          ${'\u00A0'}{bono.price_ars?.toLocaleString() || '-'}
-                        </td>
-                        <td className='py-3 px-4 text-right tabular-nums'>
-                          {bono.change_ars !== undefined ? (
-                            <span
-                              className={`flex items-center justify-end gap-1 font-semibold ${
-                                bono.change_ars >= 0 ? 'text-green-600' : 'text-red-600'
-                              }`}
-                            >
-                              {bono.change_ars >= 0 ? (
-                                <TrendingUp className='h-3 w-3' aria-hidden="true" />
-                              ) : (
-                                <TrendingDown className='h-3 w-3' aria-hidden="true" />
-                              )}
-                              {bono.change_ars.toFixed(2)}%
-                            </span>
-                          ) : '-'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <QuoteList nameLabel='Ticker' priceLabel='Precio ARS' changeLabel='Cambio %'>
+                {filterData(bonoData).map((bono) => (
+                  <li
+                    key={bono.ticker}
+                    className='flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/50'
+                  >
+                    <span className='min-w-0 truncate text-title-sm text-foreground'>
+                      {bono.ticker}
+                    </span>
+                    <QuoteValues
+                      price={<>${' '}{bono.price_ars?.toLocaleString() || '-'}</>}
+                      change={bono.change_ars !== undefined ? <ChangeValue value={bono.change_ars} /> : '-'}
+                    />
+                  </li>
+                ))}
+              </QuoteList>
             </TabsContent>
 
             <TabsContent value='acciones' className='space-y-4'>
-              <div className='mb-4'>
+              <div>
                 <label htmlFor='search-acciones' className='sr-only'>Buscar Acciones</label>
-                <input
+                <Input
                   id='search-acciones'
                   name='search-acciones'
                   type='search'
                   placeholder='Buscar por ticker…'
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className='w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
                   autoComplete='off'
                   spellCheck={false}
                 />
               </div>
-              <div className='overflow-x-auto'>
+              <div className='overflow-x-auto rounded-md border'>
                 <table className='w-full text-sm'>
-                  <thead>
-                    <tr className='border-b border-gray-200 dark:border-gray-700'>
+                  <thead className='border-b bg-muted text-label text-muted-foreground'>
+                    <tr>
                       <th
-                        className='text-left py-3 px-4 cursor-pointer select-none hover:bg-gray-50 dark:hover:bg-gray-800'
+                        className='cursor-pointer select-none px-4 py-3 text-left font-medium transition-colors hover:text-foreground'
                         onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
                       >
                         <span className='flex items-center gap-1'>
                           Ticker
-                          <span className='text-xs'>{sortOrder === 'asc' ? '↑' : '↓'}</span>
+                          <span className='text-label'>{sortOrder === 'asc' ? '↑' : '↓'}</span>
                         </span>
                       </th>
-                      <th className='text-right py-3 px-4'>Precio ARS</th>
-                      <th className='text-right py-3 px-4'>Cambio ARS</th>
-                      <th className='text-right py-3 px-4'>$ Precio USD</th>
-                      <th className='text-right py-3 px-4'>$ Cambio USD</th>
+                      <th className='whitespace-nowrap px-4 py-3 text-right font-medium'>Precio ARS</th>
+                      <th className='whitespace-nowrap px-4 py-3 text-right font-medium'>Cambio ARS</th>
+                      <th className='whitespace-nowrap px-4 py-3 text-right font-medium'>$ Precio USD</th>
+                      <th className='whitespace-nowrap px-4 py-3 text-right font-medium'>$ Cambio USD</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className='divide-y'>
                     {filterData(accionData)
                       .sort((a, b) => sortOrder === 'asc'
                         ? a.ticker.localeCompare(b.ticker)
@@ -530,55 +612,29 @@ export function Market() {
                       .map((accion) => (
                       <tr
                         key={accion.ticker}
-                        className='border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800'
+                        className='transition-colors hover:bg-muted/50'
                       >
-                        <td className='py-3 px-4 font-semibold'>
+                        <td className='h-14 px-4 py-3 text-title-sm text-foreground'>
                           {accion.ticker}
                         </td>
-                        <td className='py-3 px-4 text-right font-medium tabular-nums'>
+                        <td className='whitespace-nowrap px-4 py-3 text-right font-medium text-foreground tabular-nums'>
                           {accion.price_ars > 0
-                            ? `$${'\u00A0'}${accion.price_ars.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`
+                            ? `$${' '}${accion.price_ars.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`
                             : '-'}
                         </td>
-                        <td className='py-3 px-4 text-right tabular-nums'>
+                        <td className='whitespace-nowrap px-4 py-3 text-right tabular-nums'>
                           {accion.price_ars > 0 ? (
-                            <span
-                              className={`flex items-center justify-end gap-1 font-semibold ${
-                                accion.change_ars >= 0
-                                  ? 'text-green-600'
-                                  : 'text-red-600'
-                              }`}
-                            >
-                              {accion.change_ars >= 0 ? (
-                                <TrendingUp className='h-3 w-3' aria-hidden="true" />
-                              ) : (
-                                <TrendingDown className='h-3 w-3' aria-hidden="true" />
-                              )}
-                              {accion.change_ars.toFixed(2)}%
-                            </span>
+                            <ChangeValue value={accion.change_ars} />
                           ) : '-'}
                         </td>
-                        <td className='py-3 px-4 text-right font-medium tabular-nums'>
+                        <td className='whitespace-nowrap px-4 py-3 text-right font-medium text-foreground tabular-nums'>
                           {accion.price_usd !== undefined
-                            ? `US$${'\u00A0'}${accion.price_usd.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`
+                            ? `US$${' '}${accion.price_usd.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`
                             : '-'}
                         </td>
-                        <td className='py-3 px-4 text-right tabular-nums'>
+                        <td className='whitespace-nowrap px-4 py-3 text-right tabular-nums'>
                           {accion.change_usd !== undefined ? (
-                            <span
-                              className={`flex items-center justify-end gap-1 font-semibold ${
-                                accion.change_usd >= 0
-                                  ? 'text-green-600'
-                                  : 'text-red-600'
-                              }`}
-                            >
-                              {accion.change_usd >= 0 ? (
-                                <TrendingUp className='h-3 w-3' aria-hidden="true" />
-                              ) : (
-                                <TrendingDown className='h-3 w-3' aria-hidden="true" />
-                              )}
-                              {accion.change_usd.toFixed(2)}%
-                            </span>
+                            <ChangeValue value={accion.change_usd} />
                           ) : '-'}
                         </td>
                       </tr>
@@ -588,92 +644,82 @@ export function Market() {
               </div>
             </TabsContent>
 
-            <TabsContent value='crypto' className='space-y-4'>
+            <TabsContent value='crypto' className='space-y-6'>
               {cryptoData && (
                 <>
                   {/* Dynamic Hero Card */}
                   {selectedCryptoDetail && (
-                    <div className={`p-4 bg-gradient-to-r from-orange-50 to-yellow-50 dark:from-orange-950/30 dark:to-yellow-950/30 rounded-lg border border-orange-200 dark:border-orange-800 transition-opacity ${loadingCryptoDetail ? 'opacity-50' : ''}`}>
-                      <div className='flex flex-col md:flex-row md:items-center md:justify-between gap-3'>
-                        <div className='flex items-center gap-3'>
+                    <div className={`rounded-md border p-4 transition-opacity ${loadingCryptoDetail ? 'opacity-50' : ''}`}>
+                      <div className='flex flex-col gap-3 md:flex-row md:items-center md:justify-between'>
+                        <div className='flex min-w-0 items-center gap-3'>
                           <img
                             src={selectedCryptoDetail.iconUrl}
                             alt={selectedCryptoDetail.displayName}
-                            className='w-10 h-10 rounded-full'
+                            className='h-10 w-10 shrink-0 rounded-full'
                           />
-                          <div>
-                            <div className='font-bold text-lg'>{selectedCryptoDetail.displayName}</div>
-                            <div className='text-sm text-gray-500'>{selectedCryptoDetail.name}</div>
+                          <div className='min-w-0'>
+                            <div className='truncate text-title text-foreground'>{selectedCryptoDetail.displayName}</div>
+                            <div className='truncate text-sm text-muted-foreground'>{selectedCryptoDetail.name}</div>
                           </div>
                           {loadingCryptoDetail && (
-                            <RefreshCw className='h-4 w-4 animate-spin text-gray-400' aria-hidden='true' />
+                            <RefreshCw className='h-4 w-4 shrink-0 animate-spin text-subtle' aria-hidden='true' />
                           )}
                         </div>
                         <div className='md:text-right'>
-                          <div className='text-2xl font-bold tabular-nums'>
-                            US${'\u00A0'}{selectedCryptoDetail.marketData.priceData.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          <div className='text-headline text-foreground tabular-nums'>
+                            US${' '}{selectedCryptoDetail.marketData.priceData.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
-                          <span
-                            className={`flex items-center md:justify-end gap-1 font-semibold ${
-                              selectedCryptoDetail.marketData.priceData.deltaPercent >= 0
-                                ? 'text-green-600'
-                                : 'text-red-600'
-                            }`}
-                          >
-                            {selectedCryptoDetail.marketData.priceData.deltaPercent >= 0 ? (
-                              <TrendingUp className='h-3 w-3' aria-hidden='true' />
-                            ) : (
-                              <TrendingDown className='h-3 w-3' aria-hidden='true' />
-                            )}
-                            {selectedCryptoDetail.marketData.priceData.deltaPercent.toFixed(2)}%
-                          </span>
+                          <ChangeValue
+                            value={selectedCryptoDetail.marketData.priceData.deltaPercent}
+                            className='justify-start text-sm md:justify-end'
+                          />
                         </div>
                       </div>
-                      <div className='grid grid-cols-2 md:grid-cols-4 gap-3 mt-4 text-sm'>
+                      <div className='mt-4 grid grid-cols-2 gap-3 text-sm md:grid-cols-4'>
                         {selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneWeek && (
-                          <div className='bg-white/60 dark:bg-gray-800/60 rounded-lg p-2 text-center'>
-                            <div className='text-xs text-gray-500'>7 días</div>
-                            <div className={`font-semibold ${selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneWeek.deltaPercent >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          <div className='rounded-md bg-muted p-2 text-center'>
+                            <div className='text-label text-muted-foreground'>7 días</div>
+                            <div className={`font-semibold tabular-nums ${selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneWeek.deltaPercent >= 0 ? 'text-success' : 'text-destructive'}`}>
                               {selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneWeek.deltaPercent.toFixed(2)}%
                             </div>
                           </div>
                         )}
                         {selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneMonth && (
-                          <div className='bg-white/60 dark:bg-gray-800/60 rounded-lg p-2 text-center'>
-                            <div className='text-xs text-gray-500'>30 días</div>
-                            <div className={`font-semibold ${selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneMonth.deltaPercent >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          <div className='rounded-md bg-muted p-2 text-center'>
+                            <div className='text-label text-muted-foreground'>30 días</div>
+                            <div className={`font-semibold tabular-nums ${selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneMonth.deltaPercent >= 0 ? 'text-success' : 'text-destructive'}`}>
                               {selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneMonth.deltaPercent.toFixed(2)}%
                             </div>
                           </div>
                         )}
                         {selectedCryptoDetail.marketData.priceHistory.priceDeltas.SixMonths && (
-                          <div className='bg-white/60 dark:bg-gray-800/60 rounded-lg p-2 text-center'>
-                            <div className='text-xs text-gray-500'>6 meses</div>
-                            <div className={`font-semibold ${selectedCryptoDetail.marketData.priceHistory.priceDeltas.SixMonths.deltaPercent >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          <div className='rounded-md bg-muted p-2 text-center'>
+                            <div className='text-label text-muted-foreground'>6 meses</div>
+                            <div className={`font-semibold tabular-nums ${selectedCryptoDetail.marketData.priceHistory.priceDeltas.SixMonths.deltaPercent >= 0 ? 'text-success' : 'text-destructive'}`}>
                               {selectedCryptoDetail.marketData.priceHistory.priceDeltas.SixMonths.deltaPercent.toFixed(2)}%
                             </div>
                           </div>
                         )}
                         {selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneYear && (
-                          <div className='bg-white/60 dark:bg-gray-800/60 rounded-lg p-2 text-center'>
-                            <div className='text-xs text-gray-500'>1 año</div>
-                            <div className={`font-semibold ${selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneYear.deltaPercent >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          <div className='rounded-md bg-muted p-2 text-center'>
+                            <div className='text-label text-muted-foreground'>1 año</div>
+                            <div className={`font-semibold tabular-nums ${selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneYear.deltaPercent >= 0 ? 'text-success' : 'text-destructive'}`}>
                               {selectedCryptoDetail.marketData.priceHistory.priceDeltas.OneYear.deltaPercent.toFixed(2)}%
                             </div>
                           </div>
                         )}
                       </div>
-                      <div className='grid grid-cols-2 gap-3 mt-3 text-sm'>
-                        <div className='bg-white/60 dark:bg-gray-800/60 rounded-lg p-2 text-center'>
-                          <div className='text-xs text-gray-500'>Market Cap</div>
-                          <div className='font-semibold'>
-                            US${'\u00A0'}{(selectedCryptoDetail.marketData.financialData.cryptoMarketCapitalization / 1e9).toFixed(1)}B
+                      <div className='mt-3 grid grid-cols-2 gap-3 text-sm'>
+                        <div className='rounded-md bg-muted p-2 text-center'>
+                          <div className='text-label text-muted-foreground'>Market Cap</div>
+                          <div className='font-semibold text-foreground tabular-nums'>
+                            US${' '}{(selectedCryptoDetail.marketData.financialData.cryptoMarketCapitalization / 1e9).toFixed(1)}B
                           </div>
                         </div>
-                        <div className='bg-white/60 dark:bg-gray-800/60 rounded-lg p-2 text-center'>
-                          <div className='text-xs text-gray-500'>Volumen 24h</div>
-                          <div className='font-semibold'>
-                            US${'\u00A0'}{(selectedCryptoDetail.marketData.financialData.cryptoVolume24Hours / 1e9).toFixed(1)}B
+                        <div className='rounded-md bg-muted p-2 text-center'>
+                          <div className='text-label text-muted-foreground'>Volumen 24h</div>
+                          <div className='font-semibold text-foreground tabular-nums'>
+                            US${' '}{(selectedCryptoDetail.marketData.financialData.cryptoVolume24Hours / 1e9).toFixed(1)}B
                           </div>
                         </div>
                       </div>
@@ -681,217 +727,95 @@ export function Market() {
                   )}
 
                   {/* Popular Cryptos */}
-                  <div>
-                    <h3 className='font-semibold text-sm text-gray-500 mb-3 flex items-center gap-1'>
+                  <section>
+                    <h3 className='mb-3 flex items-center gap-1 text-title-sm text-muted-foreground'>
                       <Star className='h-4 w-4' aria-hidden='true' />
                       Populares
                     </h3>
-                    <div className='overflow-x-auto'>
-                      <table className='w-full text-sm'>
-                        <thead>
-                          <tr className='border-b border-gray-200 dark:border-gray-700'>
-                            <th className='text-left py-3 px-4'>Crypto</th>
-                            <th className='text-right py-3 px-4'>Precio USD</th>
-                            <th className='text-right py-3 px-4'>Cambio %</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {cryptoData.popular.map((crypto) => (
-                            <tr
-                              key={crypto.instrumentId}
-                              className={`border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer ${
-                                selectedCryptoDetail?.instrumentId === crypto.instrumentId ? 'bg-orange-50 dark:bg-orange-950/20' : ''
-                              }`}
-                              onClick={() => fetchCryptoDetail(crypto.instrumentId)}
-                            >
-                              <td className='py-3 px-4'>
-                                <div className='flex items-center gap-2'>
-                                  <img
-                                    src={crypto.iconUrl}
-                                    alt={crypto.displayName}
-                                    className='w-6 h-6 rounded-full'
-                                  />
-                                  <div>
-                                    <div className='font-semibold'>{crypto.name}</div>
-                                    <div className='text-xs text-gray-500'>{crypto.displayName}</div>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className='py-3 px-4 text-right font-medium tabular-nums'>
-                                US${'\u00A0'}{crypto.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: crypto.aboveDollarPrecision })}
-                              </td>
-                              <td className='py-3 px-4 text-right tabular-nums'>
-                                <span
-                                  className={`flex items-center justify-end gap-1 font-semibold ${
-                                    crypto.deltaPercent >= 0
-                                      ? 'text-green-600'
-                                      : 'text-red-600'
-                                  }`}
-                                >
-                                  {crypto.deltaPercent >= 0 ? (
-                                    <TrendingUp className='h-3 w-3' aria-hidden='true' />
-                                  ) : (
-                                    <TrendingDown className='h-3 w-3' aria-hidden='true' />
-                                  )}
-                                  {crypto.deltaPercent.toFixed(2)}%
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                    <QuoteList nameLabel='Crypto' priceLabel='Precio USD' changeLabel='Cambio %'>
+                      {cryptoData.popular.map((crypto) => (
+                        <CryptoRow
+                          key={crypto.instrumentId}
+                          crypto={crypto}
+                          selected={selectedCryptoDetail?.instrumentId === crypto.instrumentId}
+                          onSelect={fetchCryptoDetail}
+                          change={<ChangeValue value={crypto.deltaPercent} />}
+                        />
+                      ))}
+                    </QuoteList>
+                  </section>
 
                   {/* Trending */}
                   {cryptoData.trending.length > 0 && (
-                    <div>
-                      <h3 className='font-semibold text-sm text-gray-500 mb-3 flex items-center gap-1'>
+                    <section>
+                      <h3 className='mb-3 flex items-center gap-1 text-title-sm text-muted-foreground'>
                         <TrendingUp className='h-4 w-4' aria-hidden='true' />
                         Tendencias
                       </h3>
-                      <div className='overflow-x-auto'>
-                        <table className='w-full text-sm'>
-                          <thead>
-                            <tr className='border-b border-gray-200 dark:border-gray-700'>
-                              <th className='text-left py-3 px-4'>Crypto</th>
-                              <th className='text-right py-3 px-4'>Precio USD</th>
-                              <th className='text-right py-3 px-4'>Cambio %</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {cryptoData.trending.map((crypto) => (
-                              <tr
-                                key={crypto.instrumentId}
-                                className={`border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer ${
-                                  selectedCryptoDetail?.instrumentId === crypto.instrumentId ? 'bg-orange-50 dark:bg-orange-950/20' : ''
-                                }`}
-                                onClick={() => fetchCryptoDetail(crypto.instrumentId)}
-                              >
-                                <td className='py-3 px-4'>
-                                  <div className='flex items-center gap-2'>
-                                    <img
-                                      src={crypto.iconUrl}
-                                      alt={crypto.displayName}
-                                      className='w-6 h-6 rounded-full'
-                                    />
-                                    <div>
-                                      <div className='font-semibold'>{crypto.name}</div>
-                                      <div className='text-xs text-gray-500'>{crypto.displayName}</div>
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className='py-3 px-4 text-right font-medium tabular-nums'>
-                                  US${'\u00A0'}{crypto.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: crypto.aboveDollarPrecision })}
-                                </td>
-                                <td className='py-3 px-4 text-right tabular-nums'>
-                                  <span
-                                    className={`flex items-center justify-end gap-1 font-semibold ${
-                                      crypto.deltaPercent >= 0
-                                        ? 'text-green-600'
-                                        : 'text-red-600'
-                                    }`}
-                                  >
-                                    {crypto.deltaPercent >= 0 ? (
-                                      <TrendingUp className='h-3 w-3' aria-hidden='true' />
-                                    ) : (
-                                      <TrendingDown className='h-3 w-3' aria-hidden='true' />
-                                    )}
-                                    {crypto.deltaPercent.toFixed(2)}%
-                                  </span>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
+                      <QuoteList nameLabel='Crypto' priceLabel='Precio USD' changeLabel='Cambio %'>
+                        {cryptoData.trending.map((crypto) => (
+                          <CryptoRow
+                            key={crypto.instrumentId}
+                            crypto={crypto}
+                            selected={selectedCryptoDetail?.instrumentId === crypto.instrumentId}
+                            onSelect={fetchCryptoDetail}
+                            change={<ChangeValue value={crypto.deltaPercent} />}
+                          />
+                        ))}
+                      </QuoteList>
+                    </section>
                   )}
 
                   {/* Daily Raisers & Fallers */}
-                  <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
+                  <div className='grid grid-cols-1 gap-6 md:grid-cols-2'>
                     {cryptoData.dailyRaisers.length > 0 && (
-                      <div>
-                        <h3 className='font-semibold text-sm text-green-600 mb-3 flex items-center gap-1'>
-                          <TrendingUp className='h-4 w-4' aria-hidden='true' />
+                      <section>
+                        <h3 className='mb-3 flex items-center gap-1 text-title-sm text-muted-foreground'>
+                          <TrendingUp className='h-4 w-4 text-success' aria-hidden='true' />
                           Mayores subas del día
                         </h3>
-                        <div className='space-y-2'>
+                        <ul className='divide-y overflow-hidden rounded-md border'>
                           {cryptoData.dailyRaisers.map((crypto) => (
-                            <div
+                            <CryptoRow
                               key={crypto.instrumentId}
-                              className={`flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors ${
-                                selectedCryptoDetail?.instrumentId === crypto.instrumentId
-                                  ? 'bg-orange-50 dark:bg-orange-950/20 ring-1 ring-orange-300'
-                                  : 'bg-green-50 dark:bg-green-950/20'
-                              }`}
-                              onClick={() => fetchCryptoDetail(crypto.instrumentId)}
-                            >
-                              <div className='flex items-center gap-2'>
-                                <img
-                                  src={crypto.iconUrl}
-                                  alt={crypto.displayName}
-                                  className='w-6 h-6 rounded-full'
-                                />
-                                <div>
-                                  <div className='font-semibold text-sm'>{crypto.name}</div>
-                                  <div className='text-xs text-gray-500'>{crypto.displayName}</div>
-                                </div>
-                              </div>
-                              <div className='text-right'>
-                                <div className='text-sm font-medium tabular-nums'>
-                                  US${'\u00A0'}{crypto.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: crypto.aboveDollarPrecision })}
-                                </div>
-                                <Badge variant='outline' className='text-green-600 border-green-300'>
+                              crypto={crypto}
+                              selected={selectedCryptoDetail?.instrumentId === crypto.instrumentId}
+                              onSelect={fetchCryptoDetail}
+                              compact
+                              change={
+                                <Badge variant='success' className='tabular-nums'>
                                   +{crypto.deltaPercent.toFixed(2)}%
                                 </Badge>
-                              </div>
-                            </div>
+                              }
+                            />
                           ))}
-                        </div>
-                      </div>
+                        </ul>
+                      </section>
                     )}
 
                     {cryptoData.dailyFallers.length > 0 && (
-                      <div>
-                        <h3 className='font-semibold text-sm text-red-600 mb-3 flex items-center gap-1'>
-                          <TrendingDown className='h-4 w-4' aria-hidden='true' />
+                      <section>
+                        <h3 className='mb-3 flex items-center gap-1 text-title-sm text-muted-foreground'>
+                          <TrendingDown className='h-4 w-4 text-destructive' aria-hidden='true' />
                           Mayores bajas del día
                         </h3>
-                        <div className='space-y-2'>
+                        <ul className='divide-y overflow-hidden rounded-md border'>
                           {cryptoData.dailyFallers.map((crypto) => (
-                            <div
+                            <CryptoRow
                               key={crypto.instrumentId}
-                              className={`flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors ${
-                                selectedCryptoDetail?.instrumentId === crypto.instrumentId
-                                  ? 'bg-orange-50 dark:bg-orange-950/20 ring-1 ring-orange-300'
-                                  : 'bg-red-50 dark:bg-red-950/20'
-                              }`}
-                              onClick={() => fetchCryptoDetail(crypto.instrumentId)}
-                            >
-                              <div className='flex items-center gap-2'>
-                                <img
-                                  src={crypto.iconUrl}
-                                  alt={crypto.displayName}
-                                  className='w-6 h-6 rounded-full'
-                                />
-                                <div>
-                                  <div className='font-semibold text-sm'>{crypto.name}</div>
-                                  <div className='text-xs text-gray-500'>{crypto.displayName}</div>
-                                </div>
-                              </div>
-                              <div className='text-right'>
-                                <div className='text-sm font-medium tabular-nums'>
-                                  US${'\u00A0'}{crypto.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: crypto.aboveDollarPrecision })}
-                                </div>
-                                <Badge variant='outline' className='text-red-600 border-red-300'>
+                              crypto={crypto}
+                              selected={selectedCryptoDetail?.instrumentId === crypto.instrumentId}
+                              onSelect={fetchCryptoDetail}
+                              compact
+                              change={
+                                <Badge variant='destructive' className='tabular-nums'>
                                   {crypto.deltaPercent.toFixed(2)}%
                                 </Badge>
-                              </div>
-                            </div>
+                              }
+                            />
                           ))}
-                        </div>
-                      </div>
+                        </ul>
+                      </section>
                     )}
                   </div>
                 </>

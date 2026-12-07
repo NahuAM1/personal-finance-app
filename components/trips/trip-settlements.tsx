@@ -89,24 +89,24 @@ export function TripSettlements({
   };
 
   return (
-    <div className='grid grid-cols-1 lg:grid-cols-2 gap-4'>
+    <div className='grid grid-cols-1 gap-4 lg:grid-cols-2'>
       <Card className='min-w-0'>
         <CardHeader className='pb-2'>
-          <CardTitle className='text-base'>Balance de cada persona</CardTitle>
+          <CardTitle className='text-title'>Balance de cada persona</CardTitle>
         </CardHeader>
-        <CardContent className='space-y-2'>
+        <CardContent className='divide-y'>
           {members
             .filter((m) => balances.has(m.id))
             .map((m) => {
               const balance = balances.get(m.id) || 0;
               return (
-                <div key={m.id} className='flex items-center justify-between gap-2 text-sm min-w-0'>
-                  <span className='truncate'>{m.display_name}</span>
+                <div key={m.id} className='flex min-h-12 min-w-0 items-center justify-between gap-2 py-2 text-sm'>
+                  <span className='truncate text-foreground'>{m.display_name}</span>
                   <span
                     className={cn(
                       'shrink-0 font-medium tabular-nums',
-                      balance > 0.005 && 'text-emerald-600',
-                      balance < -0.005 && 'text-red-600',
+                      balance > 0.005 && 'text-success',
+                      balance < -0.005 && 'text-destructive',
                       Math.abs(balance) <= 0.005 && 'text-muted-foreground'
                     )}
                   >
@@ -121,42 +121,44 @@ export function TripSettlements({
 
       <Card className='min-w-0'>
         <CardHeader className='pb-2'>
-          <CardTitle className='text-base'>Transferencias pendientes</CardTitle>
+          <CardTitle className='text-title'>Transferencias pendientes</CardTitle>
         </CardHeader>
         <CardContent>
           {settlements.length === 0 ? (
             <div className='py-6 text-center'>
-              <CheckCircle2 className='h-10 w-10 text-emerald-500 mx-auto mb-2' aria-hidden='true' />
+              <div className='mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft'>
+                <CheckCircle2 className='h-6 w-6 text-primary' aria-hidden='true' />
+              </div>
               <p className='text-sm text-muted-foreground'>No hay deudas pendientes</p>
             </div>
           ) : (
-            <div className='space-y-3'>
+            <ul className='divide-y'>
               {settlements.map((s) => (
-                <div
+                <li
                   key={`${s.fromMemberId}-${s.toMemberId}`}
-                  className='flex flex-col sm:flex-row sm:items-center gap-3 rounded-lg border p-3'
+                  className='flex min-h-14 flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3'
                 >
-                  <div className='flex items-center gap-2 min-w-0 flex-1 text-sm'>
-                    <span className='font-medium truncate'>{nameOf(s.fromMemberId)}</span>
-                    <ArrowRight className='h-4 w-4 shrink-0 text-emerald-600' aria-hidden='true' />
-                    <span className='font-medium truncate'>{nameOf(s.toMemberId)}</span>
+                  <div className='flex min-w-0 flex-1 items-center gap-2'>
+                    <span className='truncate text-title-sm text-foreground'>{nameOf(s.fromMemberId)}</span>
+                    <ArrowRight className='h-4 w-4 shrink-0 text-muted-foreground' aria-hidden='true' />
+                    <span className='truncate text-title-sm text-foreground'>{nameOf(s.toMemberId)}</span>
                   </div>
-                  <div className='flex items-center justify-between sm:justify-end gap-3'>
-                    <span className='font-semibold tabular-nums'>{money(s.amount)}</span>
+                  <div className='flex items-center justify-between gap-3 sm:justify-end'>
+                    <span className='text-title-sm tabular-nums text-foreground'>{money(s.amount)}</span>
                     {canSettle(s) && (
                       <Button
-                        size='sm'
+                        variant='secondary'
                         onClick={() => setConfirm(s)}
                         disabled={settling}
-                        className='bg-emerald-600 hover:bg-emerald-700 text-white'
+                        className='rounded-full'
                       >
                         Saldar
                       </Button>
                     )}
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </CardContent>
       </Card>
@@ -180,11 +182,10 @@ export function TripSettlements({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={settling}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              className='bg-emerald-600 hover:bg-emerald-700 text-white'
               disabled={settling}
               onClick={(e) => { e.preventDefault(); handleSettle(); }}
             >
-              {settling && <Loader2 className='h-4 w-4 mr-2 animate-spin' aria-hidden='true' />}
+              {settling && <Loader2 className='h-4 w-4 animate-spin' aria-hidden='true' />}
               Confirmar
             </AlertDialogAction>
           </AlertDialogFooter>

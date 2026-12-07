@@ -27,33 +27,33 @@ const INVESTMENT_TYPE_LABELS: Record<string, string> = {
 export function ConfirmInvestment({ payload, onConfirm, onCancel }: ConfirmInvestmentProps) {
   const { format: formatCurrency } = useCurrency();
   return (
-    <Card className="border-2 border-purple-200 dark:border-purple-800">
+    <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-base">Confirmar Inversión</CardTitle>
+        <CardTitle>Confirmar Inversión</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
-        <div className="flex justify-between">
-          <span className="text-gray-500">Tipo:</span>
-          <span className="font-semibold">{INVESTMENT_TYPE_LABELS[payload.investmentType] ?? payload.investmentType}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Tipo:</span>
+          <span className="min-w-0 break-words text-right font-semibold">{INVESTMENT_TYPE_LABELS[payload.investmentType] ?? payload.investmentType}</span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Monto:</span>
-          <span className="font-semibold">{formatCurrency(payload.amount)}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Monto:</span>
+          <span className="text-right font-semibold tabular-nums text-foreground">{formatCurrency(payload.amount)}</span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Descripción:</span>
-          <span>{payload.description}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Descripción:</span>
+          <span className="min-w-0 break-words text-right">{payload.description}</span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-gray-500">Fecha:</span>
-          <span>{payload.startDate}</span>
+        <div className="flex justify-between gap-3">
+          <span className="shrink-0 text-muted-foreground">Fecha:</span>
+          <span className="text-right tabular-nums">{payload.startDate}</span>
         </div>
       </CardContent>
       <CardFooter className="gap-2">
-        <Button variant="outline" size="sm" onClick={onCancel} className="flex-1">
+        <Button variant="outline" onClick={onCancel} className="flex-1">
           Cancelar
         </Button>
-        <Button size="sm" onClick={onConfirm} className="flex-1 bg-purple-500 hover:bg-purple-600">
+        <Button onClick={onConfirm} className="flex-1">
           Confirmar
         </Button>
       </CardFooter>

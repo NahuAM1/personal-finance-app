@@ -263,7 +263,7 @@ export function DataPortabilityDialog({
         onOpenChange(o);
       }}
     >
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Exportar / Importar datos</DialogTitle>
           <DialogDescription>
@@ -279,12 +279,11 @@ export function DataPortabilityDialog({
 
           <TabsContent value="export" className="space-y-5 py-3">
             <section className="space-y-2">
-              <h3 className="text-sm font-semibold">Rango de fechas</h3>
+              <h3 className="text-title-sm text-foreground">Rango de fechas</h3>
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
                   variant={dateScope === 'all' ? 'default' : 'outline'}
-                  size="sm"
                   onClick={() => setDateScope('all')}
                 >
                   Todo el historial
@@ -292,7 +291,6 @@ export function DataPortabilityDialog({
                 <Button
                   type="button"
                   variant={dateScope === 'range' ? 'default' : 'outline'}
-                  size="sm"
                   onClick={() => setDateScope('range')}
                 >
                   Rango personalizado
@@ -328,23 +326,23 @@ export function DataPortabilityDialog({
 
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Entidades a exportar</h3>
+                <h3 className="text-title-sm text-foreground">Entidades a exportar</h3>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={toggleAll}
-                  className="h-7 text-xs"
+                  className="text-primary"
                 >
                   {allSelected ? 'Deseleccionar todo' : 'Seleccionar todo'}
                 </Button>
               </div>
-              <div className="space-y-2 rounded-lg border border-emerald-100 dark:border-emerald-900 p-3">
+              <div className="divide-y rounded-md border">
                 {ALL_ENTITIES.map((key) => (
-                  <div key={key} className="flex items-center justify-between">
+                  <div key={key} className="flex min-h-12 items-center justify-between gap-3 px-3 py-2">
                     <Label
                       htmlFor={`entity-${key}`}
-                      className="text-sm cursor-pointer"
+                      className="min-w-0 flex-1 cursor-pointer text-sm"
                     >
                       {ENTITY_LABELS[key]}
                     </Label>
@@ -359,26 +357,24 @@ export function DataPortabilityDialog({
             </section>
 
             <section className="space-y-2">
-              <h3 className="text-sm font-semibold">Formato</h3>
+              <h3 className="text-title-sm text-foreground">Formato</h3>
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
                   variant={format === 'xlsx' ? 'default' : 'outline'}
-                  size="sm"
                   onClick={() => setFormat('xlsx')}
                   className="justify-start"
                 >
-                  <FileSpreadsheet className="mr-2 h-4 w-4" />
+                  <FileSpreadsheet className="h-4 w-4" />
                   Excel (.xlsx)
                 </Button>
                 <Button
                   type="button"
                   variant={format === 'json' ? 'default' : 'outline'}
-                  size="sm"
                   onClick={() => setFormat('json')}
                   className="justify-start"
                 >
-                  <FileJson className="mr-2 h-4 w-4" />
+                  <FileJson className="h-4 w-4" />
                   JSON
                 </Button>
               </div>
@@ -389,17 +385,17 @@ export function DataPortabilityDialog({
                 type="button"
                 onClick={handleExport}
                 disabled={exporting}
-                className="bg-emerald-600 hover:bg-emerald-700"
+                className="w-full sm:w-auto"
               >
-                <Download className="mr-2 h-4 w-4" />
+                <Download className="h-4 w-4" />
                 {exporting ? 'Generando…' : 'Descargar'}
               </Button>
             </div>
           </TabsContent>
 
           <TabsContent value="import" className="space-y-4 py-3">
-            <div className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm flex gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0" />
+            <div className="flex gap-2 rounded-md bg-warning-container p-3 text-sm text-warning-on-container">
+              <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
               <span>
                 Los datos se <strong>agregan</strong> a tu cuenta — no reemplazan ni borran nada existente. Se generan IDs nuevos para evitar conflictos.
               </span>
@@ -424,22 +420,22 @@ export function DataPortabilityDialog({
             )}
 
             {parsed && !importResult && (
-              <section className="space-y-2 rounded-lg border border-emerald-100 dark:border-emerald-900 p-3">
-                <h3 className="text-sm font-semibold">
+              <section className="space-y-2 rounded-md border p-3">
+                <h3 className="break-words text-title-sm text-foreground">
                   Resumen de {parsed.fileName}
                 </h3>
-                <ul className="text-sm space-y-0.5">
+                <ul className="divide-y text-sm">
                   {SUMMARY_ENTITIES.map(({ key, label }) =>
                     parsed.counts[key] > 0 ? (
-                      <li key={key} className="flex justify-between">
+                      <li key={key} className="flex justify-between gap-3 py-1.5">
                         <span className="text-muted-foreground">{label}</span>
-                        <span className="font-medium">{parsed.counts[key]}</span>
+                        <span className="font-medium tabular-nums text-foreground">{parsed.counts[key]}</span>
                       </li>
                     ) : null
                   )}
                 </ul>
                 {parsed.errors.length > 0 && (
-                  <div className="text-xs text-amber-700 dark:text-amber-300 pt-2 border-t border-emerald-100 dark:border-emerald-900">
+                  <div className="border-t pt-2 text-label text-warning">
                     {parsed.errors.length} advertencia(s). El import omite los rows inválidos.
                   </div>
                 )}
@@ -447,7 +443,6 @@ export function DataPortabilityDialog({
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     onClick={resetImport}
                     disabled={importing}
                   >
@@ -455,12 +450,10 @@ export function DataPortabilityDialog({
                   </Button>
                   <Button
                     type="button"
-                    size="sm"
                     onClick={handleImport}
                     disabled={importing}
-                    className="bg-emerald-600 hover:bg-emerald-700"
                   >
-                    <Upload className="mr-2 h-4 w-4" />
+                    <Upload className="h-4 w-4" />
                     {importing ? 'Importando…' : 'Importar'}
                   </Button>
                 </div>
@@ -468,14 +461,14 @@ export function DataPortabilityDialog({
             )}
 
             {importResult && (
-              <section className="space-y-2 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 p-3">
-                <h3 className="text-sm font-semibold">Resultado</h3>
-                <ul className="text-sm space-y-0.5">
+              <section className="space-y-2 rounded-md border border-brand-border bg-brand-soft p-3">
+                <h3 className="text-title-sm text-foreground">Resultado</h3>
+                <ul className="divide-y divide-brand-border text-sm">
                   {SUMMARY_ENTITIES.map(({ key, label }) =>
                     importResult.inserted[key] > 0 ? (
-                      <li key={key} className="flex justify-between">
+                      <li key={key} className="flex justify-between gap-3 py-1.5">
                         <span className="text-muted-foreground">{label}</span>
-                        <span className="font-medium">
+                        <span className="font-medium tabular-nums text-success">
                           {importResult.inserted[key]}
                         </span>
                       </li>
@@ -483,7 +476,7 @@ export function DataPortabilityDialog({
                   )}
                 </ul>
                 {importResult.errors.length > 0 && (
-                  <div className="text-xs text-red-700 dark:text-red-300 pt-2 border-t border-emerald-200 dark:border-emerald-800">
+                  <div className="border-t border-brand-border pt-2 text-label text-destructive">
                     <strong>Errores:</strong>
                     <ul className="list-disc list-inside pt-1">
                       {importResult.errors.slice(0, 5).map((err, i) => (
@@ -493,14 +486,13 @@ export function DataPortabilityDialog({
                   </div>
                 )}
                 {importResult.mismatchedBase && (
-                  <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+                  <div className="space-y-2 rounded-md bg-warning-container p-3 text-label text-warning-on-container">
                     <p>
                       Algunos registros importados están expresados en {importResult.mismatchedBase}, pero tu
                       moneda base es {baseCurrency}. Reconvertilos para que los totales sean coherentes.
                     </p>
                     <Button
                       type="button"
-                      size="sm"
                       disabled={isReconverting}
                       onClick={() => void startBaseChange(baseCurrency)}
                     >
@@ -511,7 +503,6 @@ export function DataPortabilityDialog({
                 <div className="flex justify-end pt-2">
                   <Button
                     type="button"
-                    size="sm"
                     variant="outline"
                     onClick={resetImport}
                   >
