@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, type ReactNode } from 'react';
 import {
   Card,
   CardContent,
@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -44,12 +45,16 @@ import {
   TrendingDown,
   DollarSign,
   CreditCard,
-  ArrowUpCircle,
-  ArrowDownCircle,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Banknote,
   Calendar,
   Eye,
   EyeOff,
+  Landmark,
+  PiggyBank,
   Receipt,
+  type LucideIcon,
 } from 'lucide-react';
 import { getMonth, getYear, format, parseISO, addMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -68,20 +73,79 @@ interface ChartTooltipProps {
   label?: string;
 }
 
+const compactAmount = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** Short axis labels such as "105,5 M" so 9-digit balances fit the chart gutter. */
+function formatAxisAmount(value: number): string {
+  return compactAmount.format(value);
+}
+
 function ChartTooltip({ active, payload, label }: ChartTooltipProps) {
   const { format: formatCurrency } = useCurrency();
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl px-3 py-2 text-sm">
+    <div className='rounded-md border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-sm'>
       {label && (
-        <p className="text-gray-500 dark:text-gray-400 mb-1.5 font-medium text-xs">{label}</p>
+        <p className='mb-1.5 text-label text-muted-foreground'>{label}</p>
       )}
       {payload.map((entry) => (
-        <p key={entry.name} className="font-semibold leading-6">
-          <span className="text-gray-500 dark:text-gray-400 font-normal">{entry.name}: </span>
+        <p key={entry.name} className='font-semibold leading-6 tabular-nums'>
+          <span className='font-normal text-muted-foreground'>{entry.name}: </span>
           <span style={{ color: entry.color }}>{formatCurrency(entry.value)}</span>
         </p>
       ))}
+    </div>
+  );
+}
+
+interface StatTileProps {
+  label: string;
+  amount: string;
+  icon: LucideIcon;
+  /** Background and text color of the icon circle. */
+  iconClassName?: string;
+  /** Type scale of the amount. */
+  amountClassName?: string;
+  children?: ReactNode;
+}
+
+/**
+ * Flat KPI tile: label, amount, optional captions and a tinted icon circle.
+ * Class strings are composed without `cn` on purpose: tailwind-merge treats the custom
+ * type-scale classes (text-label, text-headline...) as colors and would drop them.
+ */
+function StatTile({
+  label,
+  amount,
+  icon: Icon,
+  iconClassName = 'bg-brand-soft text-primary',
+  amountClassName = 'text-title sm:text-headline-sm lg:text-headline',
+  children,
+}: StatTileProps) {
+  return (
+    <Card className='min-w-0'>
+      <CardContent className='flex h-full flex-col gap-1 p-4 sm:p-5'>
+        <div className='flex items-start justify-between gap-2'>
+          <p className='min-w-0 break-words pt-1 text-label text-muted-foreground'>{label}</p>
+          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full sm:h-10 sm:w-10 ${iconClassName}`}>
+            <Icon className='h-5 w-5' aria-hidden='true' />
+          </span>
+        </div>
+        <p className={`break-words tabular-nums text-foreground ${amountClassName}`}>{amount}</p>
+        {children}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Centered empty state for the dashboard lists. */
+function EmptyState({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <div className='flex flex-col items-center gap-2 py-6 text-center'>
+      <span className='flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground'>
+        <Icon className='h-5 w-5' aria-hidden='true' />
+      </span>
+      <p className='text-sm text-muted-foreground'>{children}</p>
     </div>
   );
 }
@@ -128,26 +192,21 @@ export function Dashboard({
 
   const { preferences } = useChartPreferences();
 
-  const [isDark, setIsDark] = useState(false);
-  useEffect(() => {
-    const update = () => setIsDark(document.documentElement.classList.contains('dark'));
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
-
   const prefersReducedMotion =
     typeof window !== 'undefined'
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
       : false;
 
-  const gridColor = isDark ? '#374151' : '#e5e7eb';
-  const axisColor = isDark ? '#9ca3af' : '#6b7280';
+  // Chart colors are theme tokens, so they follow light and dark mode through CSS variables.
+  const gridColor = 'hsl(var(--border))';
+  const axisColor = 'hsl(var(--muted-foreground))';
 
   const CHART_COLORS = [
-    '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#3b82f6',
-    '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#84cc16',
+    'hsl(var(--chart-1))',
+    'hsl(var(--chart-2))',
+    'hsl(var(--chart-3))',
+    'hsl(var(--chart-4))',
+    'hsl(var(--chart-5))',
   ];
 
   const { baseCurrency, format: formatCurrency } = useCurrency();
@@ -299,46 +358,46 @@ export function Dashboard({
   ];
 
   return (
-    <div className='space-y-8 w-full min-w-0'>
-      {/* Period Filter Card */}
-      <Card className='bg-gradient-to-r from-emerald-50/50 to-teal-50/50 dark:from-emerald-950/20 dark:to-teal-950/20 border-emerald-200/50 dark:border-emerald-800/50'>
-        <CardHeader>
-          <div className='flex items-center justify-between'>
-            <div>
-              <CardTitle className='flex items-center gap-3 text-emerald-800 dark:text-emerald-200'>
-                <div className='p-2 bg-emerald-100 dark:bg-emerald-900 rounded-xl'>
-                  <Calendar className='h-5 w-5 text-emerald-600 dark:text-emerald-400' aria-hidden="true" />
-                </div>
-                Filtrar por Período
-              </CardTitle>
-              <CardDescription className='mt-2'>
+    <div className='flex w-full min-w-0 flex-col gap-4 lg:gap-6'>
+      {/* Period filter and hide-amounts toggle */}
+      <Card className='min-w-0'>
+        <CardHeader className='flex-row items-start justify-between gap-3 space-y-0'>
+          <div className='flex min-w-0 items-center gap-3'>
+            <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary'>
+              <Calendar className='h-5 w-5' aria-hidden='true' />
+            </span>
+            <div className='min-w-0'>
+              <CardTitle>Filtrar por Período</CardTitle>
+              <CardDescription className='mt-0.5'>
                 Selecciona el mes y año para ver los datos específicos
               </CardDescription>
             </div>
-            <button
-              onClick={toggleAmounts}
-              className='p-3 rounded-xl bg-white dark:bg-gray-800 shadow-sm hover:shadow-md transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500'
-              aria-label={showAmounts ? 'Ocultar montos' : 'Mostrar montos'}
-              aria-pressed={showAmounts}
-              type="button"
-            >
-              {showAmounts ? (
-                <Eye className='h-5 w-5 text-emerald-600 dark:text-emerald-400' aria-hidden="true" />
-              ) : (
-                <EyeOff className='h-5 w-5 text-gray-400' aria-hidden="true" />
-              )}
-            </button>
           </div>
+          <Button
+            variant='ghost'
+            size='icon'
+            onClick={toggleAmounts}
+            className='-mr-2 -mt-1 shrink-0 text-muted-foreground [&_svg]:size-5'
+            aria-label={showAmounts ? 'Ocultar montos' : 'Mostrar montos'}
+            aria-pressed={showAmounts}
+            type='button'
+          >
+            {showAmounts ? (
+              <Eye className='text-primary' aria-hidden='true' />
+            ) : (
+              <EyeOff aria-hidden='true' />
+            )}
+          </Button>
         </CardHeader>
         <CardContent>
-          <div className='flex gap-4'>
-            <div className='flex-1'>
-              <label className='text-sm font-semibold mb-2 block text-gray-700 dark:text-gray-300'>Mes</label>
+          <div className='grid grid-cols-2 gap-3 lg:max-w-md'>
+            <div className='min-w-0'>
+              <label className='mb-1.5 block text-label text-muted-foreground'>Mes</label>
               <Select
                 value={selectedMonth.toString()}
                 onValueChange={(value) => setSelectedMonth(parseInt(value))}
               >
-                <SelectTrigger className='h-12'>
+                <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -350,13 +409,13 @@ export function Dashboard({
                 </SelectContent>
               </Select>
             </div>
-            <div className='flex-1'>
-              <label className='text-sm font-semibold mb-2 block text-gray-700 dark:text-gray-300'>Año</label>
+            <div className='min-w-0'>
+              <label className='mb-1.5 block text-label text-muted-foreground'>Año</label>
               <Select
                 value={selectedYear.toString()}
                 onValueChange={(value) => setSelectedYear(parseInt(value))}
               >
-                <SelectTrigger className='h-12'>
+                <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -372,173 +431,139 @@ export function Dashboard({
         </CardContent>
       </Card>
 
-      {/* Stats Cards */}
-      <div className='grid gap-5 md:grid-cols-2 lg:grid-cols-4 min-w-0'>
-        {/* Income Card */}
-        <Card className='relative overflow-hidden bg-gradient-to-br from-emerald-500 to-teal-600 text-white border-0 shadow-lg shadow-emerald-500/20 min-w-0'>
-          <div className='absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-16 translate-x-16' />
-          <div className='absolute bottom-0 left-0 w-24 h-24 bg-white/10 rounded-full translate-y-12 -translate-x-12' />
-          <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2 relative'>
-            <CardTitle className='text-sm font-medium text-emerald-100'>
-              Ingresos de {months[selectedMonth].label}
-            </CardTitle>
-            <div className='p-2 bg-white/20 rounded-xl backdrop-blur-sm'>
-              <TrendingUp className='h-4 w-4' aria-hidden="true" />
-            </div>
-          </CardHeader>
-          <CardContent className='relative'>
-            <div className='text-3xl font-bold tabular-nums tracking-tight'>
-              {formatAmount(totalIncome)}
-            </div>
-            <p className='text-xs text-emerald-200 mt-1'>
-              {selectedYear}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Expenses Card */}
-        <Card className='relative overflow-hidden bg-gradient-to-br from-rose-500 to-pink-600 text-white border-0 shadow-lg shadow-rose-500/20 min-w-0'>
-          <div className='absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-16 translate-x-16' />
-          <div className='absolute bottom-0 left-0 w-24 h-24 bg-white/10 rounded-full translate-y-12 -translate-x-12' />
-          <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2 relative'>
-            <CardTitle className='text-sm font-medium text-rose-100'>
-              Gastos de {months[selectedMonth].label}
-            </CardTitle>
-            <div className='p-2 bg-white/20 rounded-xl backdrop-blur-sm'>
-              <TrendingDown className='h-4 w-4' aria-hidden="true" />
-            </div>
-          </CardHeader>
-          <CardContent className='relative'>
-            <div className='text-3xl font-bold tabular-nums tracking-tight'>
-              {formatAmount(totalExpenses)}
-            </div>
-            <p className='text-xs text-rose-200 mt-1'>
-              {selectedYear}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Balance Card */}
-        <Card className={`relative overflow-hidden border-0 shadow-lg min-w-0 ${
-          balance >= 0
-            ? 'bg-gradient-to-br from-violet-500 to-purple-600 shadow-violet-500/20'
-            : 'bg-gradient-to-br from-red-500 to-rose-600 shadow-red-500/20'
-        } text-white`}>
-          <div className='absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-16 translate-x-16' />
-          <div className='absolute bottom-0 left-0 w-24 h-24 bg-white/10 rounded-full translate-y-12 -translate-x-12' />
-          <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2 relative'>
-            <CardTitle className='text-sm font-medium text-white/80'>Balance Total</CardTitle>
-            <div className='p-2 bg-white/20 rounded-xl backdrop-blur-sm'>
-              <DollarSign className='h-4 w-4' aria-hidden="true" />
-            </div>
-          </CardHeader>
-          <CardContent className='relative'>
-            <div className='text-3xl font-bold tabular-nums tracking-tight'>
-              {formatAmount(balance)}
-            </div>
-            {activeInvestmentsTotal > 0 && (
-              <p className='text-xs text-white/70 mt-1 tabular-nums'>
-                {formatAmount(activeInvestmentsTotal)} invertido
+      {/* Balances, month summary and expected spend: one column on mobile, two on desktop */}
+      <div className='grid min-w-0 gap-4 lg:grid-cols-2 lg:gap-6'>
+        <div className='flex min-w-0 flex-col gap-4'>
+          {/* Total balance (hero) */}
+          <Card className='min-w-0'>
+            <CardContent className='flex flex-col gap-1 p-5 sm:p-6'>
+              <div className='flex items-center justify-between gap-3'>
+                <p className='text-label text-muted-foreground'>Balance Total</p>
+                <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary'>
+                  <DollarSign className='h-5 w-5' aria-hidden='true' />
+                </span>
+              </div>
+              <p
+                className={`break-words text-display-mobile tabular-nums lg:text-display ${
+                  balance >= 0 ? 'text-foreground' : 'text-destructive'
+                }`}
+              >
+                {formatAmount(balance)}
               </p>
-            )}
-            {activeLoansGivenTotal > 0 && (
-              <p className='text-xs text-white/70 mt-1 tabular-nums'>
-                {formatAmount(activeLoansGivenTotal)} prestado
-              </p>
-            )}
-          </CardContent>
-        </Card>
+              {activeInvestmentsTotal > 0 && (
+                <p className='text-label text-muted-foreground tabular-nums'>
+                  {formatAmount(activeInvestmentsTotal)} invertido
+                </p>
+              )}
+              {activeLoansGivenTotal > 0 && (
+                <p className='text-label text-muted-foreground tabular-nums'>
+                  {formatAmount(activeLoansGivenTotal)} prestado
+                </p>
+              )}
+            </CardContent>
+          </Card>
 
-        {/* Liquid Balance Card */}
-        <Card className='relative overflow-hidden bg-gradient-to-br from-cyan-500 to-blue-600 text-white border-0 shadow-lg shadow-cyan-500/20 min-w-0'>
-          <div className='absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-16 translate-x-16' />
-          <div className='absolute bottom-0 left-0 w-24 h-24 bg-white/10 rounded-full translate-y-12 -translate-x-12' />
-          <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2 relative'>
-            <CardTitle className='text-sm font-medium text-cyan-100'>Balance Líquido</CardTitle>
-            <div className='p-2 bg-white/20 rounded-xl backdrop-blur-sm'>
-              <DollarSign className='h-4 w-4' aria-hidden="true" />
-            </div>
-          </CardHeader>
-          <CardContent className='relative'>
-            <div className='text-3xl font-bold tabular-nums tracking-tight'>
-              {formatAmount(liquidBalance)}
-            </div>
-            <p className='text-xs text-cyan-200 mt-1'>
-              Dinero disponible para usar
-            </p>
+          {/* Income and expenses of the selected period */}
+          <div className='grid min-w-0 grid-cols-2 gap-3 sm:gap-4'>
+            <StatTile
+              label={`Ingresos de ${months[selectedMonth].label}`}
+              amount={formatAmount(totalIncome)}
+              icon={TrendingUp}
+              iconClassName='bg-brand-soft text-success'
+            >
+              <p className='text-label text-subtle'>{selectedYear}</p>
+            </StatTile>
+            <StatTile
+              label={`Gastos de ${months[selectedMonth].label}`}
+              amount={formatAmount(totalExpenses)}
+              icon={TrendingDown}
+              iconClassName='bg-error-container text-error-on-container'
+            >
+              <p className='text-label text-subtle'>{selectedYear}</p>
+            </StatTile>
+          </div>
+        </div>
+
+        <div className='flex min-w-0 flex-col gap-4'>
+          {/* Liquid balance */}
+          <StatTile
+            label='Balance Líquido'
+            amount={formatAmount(liquidBalance)}
+            icon={Banknote}
+            amountClassName='text-headline'
+          >
+            <p className='text-label text-muted-foreground'>Dinero disponible para usar</p>
             {totalPlannedSavings > 0 && (
-              <p className='text-xs text-cyan-200/70 mt-1 tabular-nums'>
+              <p className='text-label text-subtle tabular-nums'>
                 {formatAmount(totalPlannedSavings)} destinado a metas de ahorros
               </p>
             )}
-          </CardContent>
-        </Card>
-      </div>
+          </StatTile>
 
-      {/* Expected Month Spend Card */}
-      <Card className='relative overflow-hidden bg-gradient-to-br from-amber-500 to-orange-600 text-white border-0 shadow-lg shadow-amber-500/20 min-w-0'>
-        <div className='absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-16 translate-x-16' />
-        <div className='absolute bottom-0 left-0 w-24 h-24 bg-white/10 rounded-full translate-y-12 -translate-x-12' />
-        <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2 relative'>
-          <CardTitle className='text-sm font-medium text-amber-100'>
-            Falta pagar en {months[realCurrentMonth].label}
-          </CardTitle>
-          <div className='p-2 bg-white/20 rounded-xl backdrop-blur-sm'>
-            <Receipt className='h-4 w-4' aria-hidden="true" />
-          </div>
-        </CardHeader>
-        <CardContent className='relative'>
-          <div className='flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between'>
-            <div className='min-w-0'>
-              <div className='text-3xl font-bold tabular-nums tracking-tight'>
-                {formatAmount(expectedSpend.pending)}
-              </div>
-              <p className='text-xs text-amber-100 mt-1 tabular-nums'>
-                {expectedSpend.total === 0
-                  ? 'Sin pagos previstos este mes'
-                  : expectedSpend.pending > 0
-                    ? `de ${formatAmount(expectedSpend.total)} de gasto esperado`
-                    : `Todo pagado · ${formatAmount(expectedSpend.total)} de gasto esperado`}
-              </p>
-              {expectedSpend.overdue > 0 && (
-                <p className='text-xs text-amber-100/80 mt-1 tabular-nums'>
-                  Incluye {formatAmount(expectedSpend.overdue)} vencido de meses anteriores
-                </p>
-              )}
-            </div>
-            <div className='grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0 lg:min-w-[28rem]'>
-              {expectedSpendBreakdown.map((item) => (
-                <div key={item.label} className='rounded-xl bg-white/15 px-3 py-2 min-w-0'>
-                  <p className='text-xs text-amber-100'>{item.label}</p>
-                  <p className='text-base font-semibold tabular-nums truncate'>
-                    {formatAmount(item.bucket.pending)}
+          {/* Expected spend of the real current month */}
+          <Card className='min-w-0'>
+            <CardContent className='flex flex-col gap-4 p-4 sm:p-5'>
+              <div className='flex items-start justify-between gap-3'>
+                <div className='min-w-0'>
+                  <p className='text-label text-muted-foreground'>
+                    Falta pagar en {months[realCurrentMonth].label}
                   </p>
-                  {item.bucket.total > 0 && (
-                    <p className='text-xs text-amber-100/80 tabular-nums truncate'>
-                      de {formatAmount(item.bucket.total)} esperado
-                    </p>
-                  )}
-                  {item.bucket.overdue > 0 && (
-                    <p className='text-xs text-amber-100/80 tabular-nums truncate'>
-                      {formatAmount(item.bucket.overdue)} vencido
+                  <p className='mt-1 break-words text-headline tabular-nums text-foreground'>
+                    {formatAmount(expectedSpend.pending)}
+                  </p>
+                  <p className='mt-1 text-label text-muted-foreground tabular-nums'>
+                    {expectedSpend.total === 0
+                      ? 'Sin pagos previstos este mes'
+                      : expectedSpend.pending > 0
+                        ? `de ${formatAmount(expectedSpend.total)} de gasto esperado`
+                        : `Todo pagado · ${formatAmount(expectedSpend.total)} de gasto esperado`}
+                  </p>
+                  {expectedSpend.overdue > 0 && (
+                    <p className='mt-1 text-label text-destructive tabular-nums'>
+                      Incluye {formatAmount(expectedSpend.overdue)} vencido de meses anteriores
                     </p>
                   )}
                 </div>
-              ))}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+                <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warning-container text-warning-on-container'>
+                  <Receipt className='h-5 w-5' aria-hidden='true' />
+                </span>
+              </div>
+              <div className='grid min-w-0 gap-2'>
+                {expectedSpendBreakdown.map((item) => (
+                  <div
+                    key={item.label}
+                    className='flex min-w-0 items-start justify-between gap-3 rounded-md bg-muted px-3 py-2'
+                  >
+                    <div className='min-w-0'>
+                      <p className='text-label text-muted-foreground'>{item.label}</p>
+                      {item.bucket.total > 0 && (
+                        <p className='break-words text-label-sm text-subtle tabular-nums'>
+                          de {formatAmount(item.bucket.total)} esperado
+                        </p>
+                      )}
+                      {item.bucket.overdue > 0 && (
+                        <p className='break-words text-label-sm text-destructive tabular-nums'>
+                          {formatAmount(item.bucket.overdue)} vencido
+                        </p>
+                      )}
+                    </div>
+                    <p className='shrink-0 text-right text-title-sm tabular-nums text-foreground'>
+                      {formatAmount(item.bucket.pending)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
 
       {/* Charts Section — single grid, charts auto-flow */}
-      <div className='grid gap-6 md:grid-cols-2 min-w-0'>
+      <div className='grid min-w-0 gap-4 md:grid-cols-2 lg:gap-6'>
           {preferences.gastosPorCategoria && (
-            <Card className='shadow-lg min-w-0'>
+            <Card className='min-w-0'>
               <CardHeader>
-                <CardTitle className='flex items-center gap-2'>
-                  <div className='w-1 h-6 bg-gradient-to-b from-emerald-500 to-teal-500 rounded-full' />
-                  Gastos por Categoría
-                </CardTitle>
+                <CardTitle>Gastos por Categoría</CardTitle>
                 <CardDescription>
                   Distribución de gastos de {months[selectedMonth].label} {selectedYear}
                 </CardDescription>
@@ -548,15 +573,9 @@ export function Dashboard({
                   <BarChart data={categoryData}>
                     <CartesianGrid strokeDasharray='3 3' stroke={gridColor} vertical={false} />
                     <XAxis dataKey='category' axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
-                    <Tooltip content={<ChartTooltip />} />
-                    <Bar dataKey='amount' name='Monto' fill='url(#barGradient)' radius={[8, 8, 0, 0]} isAnimationActive={!prefersReducedMotion} />
-                    <defs>
-                      <linearGradient id='barGradient' x1='0' y1='0' x2='0' y2='1'>
-                        <stop offset='0%' stopColor='#10b981' />
-                        <stop offset='100%' stopColor='#14b8a6' />
-                      </linearGradient>
-                    </defs>
+                    <YAxis axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} tickFormatter={formatAxisAmount} />
+                    <Tooltip content={<ChartTooltip />} cursor={{ fill: gridColor, fillOpacity: 0.5 }} />
+                    <Bar dataKey='amount' name='Monto' fill='hsl(var(--chart-1))' radius={[8, 8, 0, 0]} isAnimationActive={!prefersReducedMotion} />
                   </BarChart>
                 </ResponsiveContainer>
               </CardContent>
@@ -564,12 +583,9 @@ export function Dashboard({
           )}
 
           {preferences.distribucionGastos && (
-            <Card className='shadow-lg min-w-0'>
+            <Card className='min-w-0'>
               <CardHeader>
-                <CardTitle className='flex items-center gap-2'>
-                  <div className='w-1 h-6 bg-gradient-to-b from-violet-500 to-purple-500 rounded-full' />
-                  Distribución de Gastos
-                </CardTitle>
+                <CardTitle>Distribución de Gastos</CardTitle>
                 <CardDescription>Porcentaje por categoría - {months[selectedMonth].label} {selectedYear}</CardDescription>
               </CardHeader>
               <CardContent>
@@ -578,11 +594,11 @@ export function Dashboard({
                     <CartesianGrid strokeDasharray='3 3' stroke={gridColor} horizontal={true} vertical={false} />
                     <XAxis type='number' hide />
                     <YAxis dataKey='name' type='category' width={100} axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
-                    <Tooltip content={<ChartTooltip />} />
+                    <Tooltip content={<ChartTooltip />} cursor={{ fill: gridColor, fillOpacity: 0.5 }} />
                     <Bar
                       dataKey='value'
                       name='Monto'
-                      fill='url(#barGradient2)'
+                      fill='hsl(var(--chart-2))'
                       radius={[0, 8, 8, 0]}
                       isAnimationActive={!prefersReducedMotion}
                       label={{
@@ -592,15 +608,9 @@ export function Dashboard({
                           return `${((value / total) * 100).toFixed(0)}%`;
                         },
                         fontSize: 12,
-                        fill: '#6b7280',
+                        fill: axisColor,
                       }}
                     />
-                    <defs>
-                      <linearGradient id='barGradient2' x1='0' y1='0' x2='1' y2='0'>
-                        <stop offset='0%' stopColor='#8b5cf6' />
-                        <stop offset='100%' stopColor='#a855f7' />
-                      </linearGradient>
-                    </defs>
                   </BarChart>
                 </ResponsiveContainer>
               </CardContent>
@@ -608,17 +618,14 @@ export function Dashboard({
           )}
 
           {preferences.tendenciaMensual && (
-            <Card className='shadow-lg min-w-0'>
+            <Card className='min-w-0'>
               <CardHeader>
-                <CardTitle className='flex items-center gap-2'>
-                  <div className='w-1 h-6 bg-gradient-to-b from-emerald-500 to-blue-500 rounded-full' />
-                  Tendencia Mensual
-                </CardTitle>
+                <CardTitle>Tendencia Mensual</CardTitle>
                 <CardDescription>Ingresos y gastos de los últimos 6 meses</CardDescription>
               </CardHeader>
               <CardContent>
                 {monthlyTrends.filter((p) => p.ingresos > 0 || p.gastos > 0).length < 2 ? (
-                  <div className='flex items-center justify-center h-[300px] text-gray-400 text-sm'>
+                  <div className='flex h-[300px] items-center justify-center text-sm text-muted-foreground'>
                     No hay datos suficientes
                   </div>
                 ) : (
@@ -626,11 +633,11 @@ export function Dashboard({
                     <LineChart data={monthlyTrends}>
                       <CartesianGrid strokeDasharray='3 3' stroke={gridColor} vertical={false} />
                       <XAxis dataKey='month' axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
-                      <Tooltip content={<ChartTooltip />} />
+                      <YAxis axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} tickFormatter={formatAxisAmount} />
+                      <Tooltip content={<ChartTooltip />} cursor={{ stroke: gridColor }} />
                       <Legend wrapperStyle={{ color: axisColor, fontSize: 12 }} />
-                      <Line type='monotone' dataKey='ingresos' stroke='#10b981' strokeWidth={2} dot={false} name='Ingresos' isAnimationActive={!prefersReducedMotion} />
-                      <Line type='monotone' dataKey='gastos' stroke='#f43f5e' strokeWidth={2} dot={false} name='Gastos' isAnimationActive={!prefersReducedMotion} />
+                      <Line type='monotone' dataKey='ingresos' stroke='hsl(var(--chart-1))' strokeWidth={2} dot={false} name='Ingresos' isAnimationActive={!prefersReducedMotion} />
+                      <Line type='monotone' dataKey='gastos' stroke='hsl(var(--destructive))' strokeWidth={2} dot={false} name='Gastos' isAnimationActive={!prefersReducedMotion} />
                     </LineChart>
                   </ResponsiveContainer>
                 )}
@@ -639,17 +646,14 @@ export function Dashboard({
           )}
 
           {preferences.distribucionPresupuesto && (
-            <Card className='shadow-lg min-w-0'>
+            <Card className='min-w-0'>
               <CardHeader>
-                <CardTitle className='flex items-center gap-2'>
-                  <div className='w-1 h-6 bg-gradient-to-b from-orange-500 to-pink-500 rounded-full' />
-                  Distribución del Presupuesto
-                </CardTitle>
+                <CardTitle>Distribución del Presupuesto</CardTitle>
                 <CardDescription>Gastos por categoría - {months[selectedMonth].label} {selectedYear}</CardDescription>
               </CardHeader>
               <CardContent>
                 {budgetDistribution.length === 0 ? (
-                  <div className='flex items-center justify-center h-[300px] text-gray-400 text-sm'>
+                  <div className='flex h-[300px] items-center justify-center text-sm text-muted-foreground'>
                     No hay gastos registrados
                   </div>
                 ) : (
@@ -663,6 +667,7 @@ export function Dashboard({
                         outerRadius={100}
                         dataKey='value'
                         nameKey='name'
+                        stroke='hsl(var(--card))'
                         isAnimationActive={!prefersReducedMotion}
                       >
                         {budgetDistribution.map((_, index) => (
@@ -679,52 +684,41 @@ export function Dashboard({
           )}
 
           {preferences.evolucionBalance && (
-            <Card className='shadow-lg min-w-0'>
+            <Card className='min-w-0'>
               <CardHeader>
-                <CardTitle className='flex items-center gap-2'>
-                  <div className='w-1 h-6 bg-gradient-to-b from-cyan-500 to-blue-500 rounded-full' />
-                  Evolución del Balance
-                </CardTitle>
+                <CardTitle>Evolución del Balance</CardTitle>
                 <CardDescription>Balance total y líquido a lo largo del tiempo</CardDescription>
               </CardHeader>
               <CardContent>
                 {balanceEvolution.length < 2 ? (
-                  <div className='flex items-center justify-center h-[300px] text-gray-400 text-sm'>
+                  <div className='flex h-[300px] items-center justify-center text-sm text-muted-foreground'>
                     No hay datos suficientes
                   </div>
                 ) : (
                   <ResponsiveContainer width='100%' height={300}>
                     <AreaChart data={balanceEvolution}>
-                      <defs>
-                        <linearGradient id='balanceGradient' x1='0' y1='0' x2='0' y2='1'>
-                          <stop offset='5%' stopColor='#06b6d4' stopOpacity={0.3} />
-                          <stop offset='95%' stopColor='#06b6d4' stopOpacity={0} />
-                        </linearGradient>
-                        <linearGradient id='liquidGradient' x1='0' y1='0' x2='0' y2='1'>
-                          <stop offset='5%' stopColor='#8b5cf6' stopOpacity={0.3} />
-                          <stop offset='95%' stopColor='#8b5cf6' stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
                       <CartesianGrid strokeDasharray='3 3' stroke={gridColor} vertical={false} />
                       <XAxis dataKey='date' axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
-                      <Tooltip content={<ChartTooltip />} />
+                      <YAxis axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} tickFormatter={formatAxisAmount} />
+                      <Tooltip content={<ChartTooltip />} cursor={{ stroke: gridColor }} />
                       <Legend wrapperStyle={{ color: axisColor, fontSize: 12 }} />
                       <Area
                         type='monotone'
                         dataKey='balance'
-                        stroke='#06b6d4'
+                        stroke='hsl(var(--chart-1))'
                         strokeWidth={2}
-                        fill='url(#balanceGradient)'
+                        fill='hsl(var(--chart-1))'
+                        fillOpacity={0.12}
                         name='Balance Total'
                         isAnimationActive={!prefersReducedMotion}
                       />
                       <Area
                         type='monotone'
                         dataKey='balanceLiquido'
-                        stroke='#8b5cf6'
+                        stroke='hsl(var(--chart-3))'
                         strokeWidth={2}
-                        fill='url(#liquidGradient)'
+                        fill='hsl(var(--chart-3))'
+                        fillOpacity={0.12}
                         name='Balance Líquido'
                         isAnimationActive={!prefersReducedMotion}
                       />
@@ -736,39 +730,26 @@ export function Dashboard({
           )}
 
           {preferences.ingresosVsGastos && (
-            <Card className='shadow-lg min-w-0'>
+            <Card className='min-w-0'>
               <CardHeader>
-                <CardTitle className='flex items-center gap-2'>
-                  <div className='w-1 h-6 bg-gradient-to-b from-emerald-500 to-rose-500 rounded-full' />
-                  Ingresos vs Gastos
-                </CardTitle>
+                <CardTitle>Ingresos vs Gastos</CardTitle>
                 <CardDescription>Comparación mensual de los últimos 6 meses</CardDescription>
               </CardHeader>
               <CardContent>
                 {monthlyTrends.filter((p) => p.ingresos > 0 || p.gastos > 0).length < 2 ? (
-                  <div className='flex items-center justify-center h-[300px] text-gray-400 text-sm'>
+                  <div className='flex h-[300px] items-center justify-center text-sm text-muted-foreground'>
                     No hay datos suficientes
                   </div>
                 ) : (
                   <ResponsiveContainer width='100%' height={300}>
                     <BarChart data={monthlyTrends} barCategoryGap='20%'>
-                      <defs>
-                        <linearGradient id='ingresosBarGradient' x1='0' y1='0' x2='0' y2='1'>
-                          <stop offset='0%' stopColor='#10b981' />
-                          <stop offset='100%' stopColor='#059669' />
-                        </linearGradient>
-                        <linearGradient id='gastosBarGradient' x1='0' y1='0' x2='0' y2='1'>
-                          <stop offset='0%' stopColor='#f43f5e' />
-                          <stop offset='100%' stopColor='#e11d48' />
-                        </linearGradient>
-                      </defs>
                       <CartesianGrid strokeDasharray='3 3' stroke={gridColor} vertical={false} />
                       <XAxis dataKey='month' axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} />
-                      <Tooltip content={<ChartTooltip />} />
+                      <YAxis axisLine={false} tickLine={false} tick={{ fill: axisColor, fontSize: 12 }} tickFormatter={formatAxisAmount} />
+                      <Tooltip content={<ChartTooltip />} cursor={{ fill: gridColor, fillOpacity: 0.5 }} />
                       <Legend wrapperStyle={{ color: axisColor, fontSize: 12 }} />
-                      <Bar dataKey='ingresos' fill='url(#ingresosBarGradient)' radius={[4, 4, 0, 0]} name='Ingresos' isAnimationActive={!prefersReducedMotion} />
-                      <Bar dataKey='gastos' fill='url(#gastosBarGradient)' radius={[4, 4, 0, 0]} name='Gastos' isAnimationActive={!prefersReducedMotion} />
+                      <Bar dataKey='ingresos' fill='hsl(var(--chart-1))' radius={[4, 4, 0, 0]} name='Ingresos' isAnimationActive={!prefersReducedMotion} />
+                      <Bar dataKey='gastos' fill='hsl(var(--destructive))' radius={[4, 4, 0, 0]} name='Gastos' isAnimationActive={!prefersReducedMotion} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
@@ -777,11 +758,11 @@ export function Dashboard({
           )}
       </div>
 
-      {/* Bottom section: left column (savings + credit), right column (transactions) */}
-      <div className='grid gap-6 lg:grid-cols-5 min-w-0'>
+      {/* Bottom section: left column (savings, credit, investments, loans), right column (transactions) */}
+      <div className='grid min-w-0 gap-4 lg:grid-cols-2 lg:gap-6'>
         {/* Left: stacked cards */}
-        <div className='lg:col-span-2 flex flex-col gap-6 min-w-0'>
-          {preferences.metasAhorros && <Card className='shadow-lg min-w-0 overflow-hidden'>
+        <div className='flex min-w-0 flex-col gap-4 lg:gap-6'>
+          {preferences.metasAhorros && <Card className='min-w-0 overflow-hidden'>
             <CardHeader>
               <CardTitle>Metas de Ahorros</CardTitle>
               <CardDescription>Progreso de ahorro hacia tus metas</CardDescription>
@@ -794,52 +775,50 @@ export function Dashboard({
                     : 0;
                   return (
                     <div key={plan.id} className='space-y-2'>
-                      <div className='flex justify-between items-center gap-2 flex-wrap'>
-                        <span className='font-medium min-w-0 truncate'>{plan.name}</span>
+                      <div className='flex flex-wrap items-center justify-between gap-2'>
+                        <span className='min-w-0 truncate text-title-sm text-foreground'>{plan.name}</span>
                         <Badge variant='outline' className='shrink-0 tabular-nums text-xs'>
                           {formatAmount(plan.current_amount, plan.currency)} / {formatAmount(plan.target_amount, plan.currency)}
                         </Badge>
                       </div>
                       <Progress value={progress} className='h-2' />
-                      <div className='text-sm text-gray-600'>
+                      <div className='text-label text-muted-foreground tabular-nums'>
                         {progress.toFixed(1)}% completado
                       </div>
                     </div>
                   );
                 })
               ) : (
-                <div className='text-center text-gray-500 py-4'>
-                  No hay planes de gastos
-                </div>
+                <EmptyState icon={PiggyBank}>No hay planes de gastos</EmptyState>
               )}
             </CardContent>
           </Card>}
 
-          {preferences.proximosPagos && <Card className='shadow-lg min-w-0 overflow-hidden'>
+          {preferences.proximosPagos && <Card className='min-w-0 overflow-hidden'>
             <CardHeader>
               <CardTitle>Próximos Pagos de Tarjeta</CardTitle>
               <CardDescription>Próximas 5 cuotas por vencer</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className='grid grid-cols-2 gap-2 mb-4'>
-                <div className='p-3 rounded-lg bg-blue-50 dark:bg-blue-950 border border-blue-200 dark:border-blue-800'>
-                  <div className='text-xs text-blue-700 dark:text-blue-300 capitalize'>
+              <div className='mb-2 grid grid-cols-2 gap-2'>
+                <div className='min-w-0 rounded-md bg-muted p-3'>
+                  <div className='text-label capitalize text-muted-foreground'>
                     Cuotas pendientes - {realCurrentMonthLabel}
                   </div>
-                  <div className='font-bold text-blue-900 dark:text-blue-100 tabular-nums mt-1'>
+                  <div className='mt-1 break-words text-title tabular-nums text-foreground'>
                     {formatAmount(currentMonthInstallmentsTotal)}
                   </div>
                 </div>
-                <div className='p-3 rounded-lg bg-indigo-50 dark:bg-indigo-950 border border-indigo-200 dark:border-indigo-800'>
-                  <div className='text-xs text-indigo-700 dark:text-indigo-300 capitalize'>
+                <div className='min-w-0 rounded-md bg-muted p-3'>
+                  <div className='text-label capitalize text-muted-foreground'>
                     Cuotas pendientes - {realNextMonthLabel}
                   </div>
-                  <div className='font-bold text-indigo-900 dark:text-indigo-100 tabular-nums mt-1'>
+                  <div className='mt-1 break-words text-title tabular-nums text-foreground'>
                     {formatAmount(nextMonthInstallmentsTotal)}
                   </div>
                 </div>
               </div>
-              <div className='space-y-3'>
+              <div className='divide-y'>
                 {upcomingInstallments.length > 0 ? (
                   upcomingInstallments.map((installment) => {
                     const isOverdue = new Date(installment.due_date) < new Date();
@@ -847,24 +826,28 @@ export function Dashboard({
                     return (
                       <div
                         key={installment.id}
-                        className={`flex items-center justify-between p-3 rounded-lg ${
-                          isOverdue
-                            ? 'bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800'
-                            : 'bg-gray-50 dark:bg-gray-800'
-                        }`}
+                        className='flex min-h-14 items-center justify-between gap-3 py-3'
                       >
-                        <div className='flex items-center gap-3 min-w-0'>
-                          <CreditCard className={`h-4 w-4 shrink-0 ${isOverdue ? 'text-red-600' : 'text-blue-600'}`} aria-hidden="true" />
+                        <div className='flex min-w-0 items-center gap-3'>
+                          <span
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                              isOverdue
+                                ? 'bg-error-container text-error-on-container'
+                                : 'bg-muted text-foreground'
+                            }`}
+                          >
+                            <CreditCard className='h-5 w-5' aria-hidden="true" />
+                          </span>
                           <div className='min-w-0'>
-                            <div className='font-medium truncate'>{installment.purchase!.description}</div>
-                            <div className='text-sm text-gray-600'>
+                            <div className='truncate text-title-sm text-foreground'>{installment.purchase!.description}</div>
+                            <div className='text-label text-muted-foreground'>
                               Cuota {installment.installment_number} de{' '}
                               {installment.purchase!.installments}
                             </div>
                           </div>
                         </div>
-                        <div className='text-right'>
-                          <div className='font-medium tabular-nums'>
+                        <div className='shrink-0 text-right'>
+                          <div className='text-title-sm tabular-nums text-foreground'>
                             {formatAmount(installment.amount)}
                             <OriginalAmount
                               originalAmount={installment.original_amount}
@@ -872,7 +855,7 @@ export function Dashboard({
                               masked={!showAmounts}
                             />
                           </div>
-                          <div className={`text-sm flex items-center gap-1 tabular-nums ${isOverdue ? 'text-red-600 font-semibold' : 'text-gray-600'}`}>
+                          <div className={`flex items-center justify-end gap-1 text-label tabular-nums ${isOverdue ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}>
                             <Calendar className='h-3 w-3' aria-hidden="true" />
                             {format(parseISO(installment.due_date), 'dd/MM/yyyy')}
                             {isOverdue && <span role="img" aria-label="Vencido"> ⚠️</span>}
@@ -882,9 +865,7 @@ export function Dashboard({
                     );
                   })
                 ) : (
-                  <div className='text-center text-gray-500 py-4'>
-                    No hay pagos pendientes
-                  </div>
+                  <EmptyState icon={CreditCard}>No hay pagos pendientes</EmptyState>
                 )}
               </div>
             </CardContent>
@@ -892,14 +873,11 @@ export function Dashboard({
 
           {/* Inversiones activas */}
           {preferences.inversionesActivas && investments.filter((inv) => !inv.is_liquidated).length > 0 && (
-            <Card className='shadow-lg min-w-0 overflow-hidden'>
+            <Card className='min-w-0 overflow-hidden'>
               <CardHeader className='pb-3'>
-                <CardTitle className='flex items-center justify-between'>
-                  <span className='flex items-center gap-2'>
-                    <div className='w-1 h-6 bg-gradient-to-b from-amber-500 to-orange-500 rounded-full' />
-                    Inversiones Activas
-                  </span>
-                  <span className='text-sm font-normal text-gray-500'>
+                <CardTitle className='flex items-center justify-between gap-3'>
+                  <span className='min-w-0 truncate'>Inversiones Activas</span>
+                  <span className='shrink-0 text-sm font-normal text-muted-foreground tabular-nums'>
                     {formatAmount(
                       investments
                         .filter((inv) => !inv.is_liquidated)
@@ -908,7 +886,7 @@ export function Dashboard({
                   </span>
                 </CardTitle>
               </CardHeader>
-              <CardContent className='space-y-2'>
+              <CardContent className='divide-y'>
                 {investments
                   .filter((inv) => !inv.is_liquidated)
                   .map((inv) => {
@@ -925,17 +903,22 @@ export function Dashboard({
                       compra_divisas: 'Divisas',
                     };
                     return (
-                      <div key={inv.id} className='flex items-center justify-between p-2 rounded-lg bg-gray-50 dark:bg-gray-800'>
-                        <div className='min-w-0'>
-                          <div className='text-sm font-medium truncate'>{inv.description}</div>
-                          <div className='text-xs text-gray-500'>{typeLabels[inv.investment_type] ?? inv.investment_type}</div>
+                      <div key={inv.id} className='flex min-h-14 items-center justify-between gap-3 py-3'>
+                        <div className='flex min-w-0 items-center gap-3'>
+                          <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary'>
+                            <TrendingUp className='h-5 w-5' aria-hidden='true' />
+                          </span>
+                          <div className='min-w-0'>
+                            <div className='truncate text-title-sm text-foreground'>{inv.description}</div>
+                            <div className='text-label text-muted-foreground'>{typeLabels[inv.investment_type] ?? inv.investment_type}</div>
+                          </div>
                         </div>
-                        <div className='text-right flex-shrink-0 ml-3'>
-                          <div className='text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums'>
+                        <div className='shrink-0 text-right'>
+                          <div className='text-title-sm tabular-nums text-foreground'>
                             {formatAmount(inv.amount)}
                           </div>
                           {inv.annual_rate !== null && (
-                            <div className='text-xs text-gray-500'>{inv.annual_rate}% TNA</div>
+                            <div className='text-label text-muted-foreground'>{inv.annual_rate}% TNA</div>
                           )}
                         </div>
                       </div>
@@ -947,42 +930,41 @@ export function Dashboard({
 
           {/* Préstamos activos */}
           {preferences.prestamosActivos && loans.filter((l) => l.status === 'active').length > 0 && (
-            <Card className='shadow-lg min-w-0 overflow-hidden'>
+            <Card className='min-w-0 overflow-hidden'>
               <CardHeader className='pb-3'>
-                <CardTitle className='flex items-center gap-2'>
-                  <div className='w-1 h-6 bg-gradient-to-b from-blue-500 to-indigo-500 rounded-full' />
-                  Préstamos Activos
-                </CardTitle>
+                <CardTitle>Préstamos Activos</CardTitle>
               </CardHeader>
-              <CardContent className='space-y-2'>
+              <CardContent className='divide-y'>
                 {loans
                   .filter((l) => l.status === 'active')
                   .map((loan) => (
-                    <div key={loan.id} className='flex items-center justify-between p-2 rounded-lg bg-gray-50 dark:bg-gray-800'>
-                      <div className='min-w-0'>
-                        <div className='text-sm font-medium truncate'>{loan.counterparty_name}</div>
-                        <Badge
-                          variant='outline'
-                          className={`text-xs mt-0.5 ${
-                            loan.loan_type === 'payment_plan'
-                              ? 'border-purple-300 text-purple-600 dark:border-purple-700 dark:text-purple-400'
-                              : loan.loan_type === 'given'
-                                ? 'border-blue-300 text-blue-600 dark:border-blue-700 dark:text-blue-400'
-                                : 'border-violet-300 text-violet-600 dark:border-violet-700 dark:text-violet-400'
-                          }`}
-                        >
-                          {loan.loan_type === 'payment_plan' ? 'Plan de Pago' : loan.loan_type === 'given' ? 'Prestado' : 'Recibido'}
-                        </Badge>
+                    <div key={loan.id} className='flex min-h-14 items-center justify-between gap-3 py-3'>
+                      <div className='flex min-w-0 items-center gap-3'>
+                        <span className='flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-foreground'>
+                          <Landmark className='h-5 w-5' aria-hidden='true' />
+                        </span>
+                        <div className='min-w-0'>
+                          <div className='truncate text-title-sm text-foreground'>{loan.counterparty_name}</div>
+                          <Badge
+                            variant={
+                              loan.loan_type === 'payment_plan'
+                                ? 'secondary'
+                                : loan.loan_type === 'given'
+                                  ? 'default'
+                                  : 'warning'
+                            }
+                            className='mt-0.5 text-xs'
+                          >
+                            {loan.loan_type === 'payment_plan' ? 'Plan de Pago' : loan.loan_type === 'given' ? 'Prestado' : 'Recibido'}
+                          </Badge>
+                        </div>
                       </div>
-                      <div className='text-right flex-shrink-0 ml-3'>
-                        <div className={`text-sm font-semibold tabular-nums ${
-                          loan.loan_type === 'payment_plan' ? 'text-purple-600 dark:text-purple-400' :
-                          loan.loan_type === 'given' ? 'text-blue-600 dark:text-blue-400' : 'text-violet-600 dark:text-violet-400'
-                        }`}>
+                      <div className='shrink-0 text-right'>
+                        <div className='text-title-sm tabular-nums text-foreground'>
                           {formatAmount(loan.total_amount)}
                         </div>
                         {loan.due_date && (
-                          <div className='text-xs text-gray-500'>
+                          <div className='text-label text-muted-foreground tabular-nums'>
                             {format(parseISO(loan.due_date), 'dd/MM/yyyy')}
                           </div>
                         )}
@@ -995,8 +977,8 @@ export function Dashboard({
         </div>
 
         {/* Right: transactions */}
-        <div className='lg:col-span-3 flex flex-col min-w-0'>
-          <Card className='flex-1 flex flex-col shadow-lg min-w-0 overflow-hidden'>
+        <div className='flex min-w-0 flex-col'>
+          <Card className='flex min-w-0 flex-1 flex-col overflow-hidden'>
             <CardHeader>
               <CardTitle>Transacciones Recientes</CardTitle>
               <CardDescription>
@@ -1004,7 +986,7 @@ export function Dashboard({
               </CardDescription>
             </CardHeader>
             <CardContent className='flex-1 overflow-hidden'>
-              <div className='space-y-2 overflow-y-auto h-full'>
+              <div className='h-full divide-y overflow-y-auto'>
                 {transactions.slice(0, 10).map((transaction) => {
               // Calculate liquid balance (Balance Total - Active Investments at that point)
               const transactionDate = new Date(transaction.date);
@@ -1023,32 +1005,40 @@ export function Dashboard({
               return (
                 <div
                   key={transaction.id}
-                  className='flex items-center justify-between gap-3 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors overflow-hidden'
+                  className='flex min-h-14 items-center justify-between gap-3 overflow-hidden py-3'
                 >
-                  <div className='flex items-center gap-3 min-w-0 flex-1'>
-                    {transaction.type === 'income' ? (
-                      <ArrowUpCircle className='h-5 w-5 text-green-600 flex-shrink-0' aria-hidden="true" />
-                    ) : (
-                      <ArrowDownCircle className='h-5 w-5 text-red-600 flex-shrink-0' aria-hidden="true" />
-                    )}
+                  <div className='flex min-w-0 flex-1 items-center gap-3'>
+                    <span
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                        transaction.type === 'income'
+                          ? 'bg-brand-soft text-primary'
+                          : 'bg-muted text-foreground'
+                      }`}
+                    >
+                      {transaction.type === 'income' ? (
+                        <ArrowUpRight className='h-5 w-5' aria-hidden="true" />
+                      ) : (
+                        <ArrowDownLeft className='h-5 w-5' aria-hidden="true" />
+                      )}
+                    </span>
                     <div className='min-w-0'>
-                      <div className='font-medium break-words'>{transaction.description}</div>
-                      <div className='text-sm text-gray-600 flex items-center gap-2'>
+                      <div className='break-words text-title-sm text-foreground'>{transaction.description}</div>
+                      <div className='flex items-center gap-2 text-label text-muted-foreground'>
                         <span className='truncate'>{transaction.category}</span>
                         <span>•</span>
-                        <span className='flex-shrink-0'>
+                        <span className='shrink-0'>
                           {format(parseISO(transaction.date), 'dd/MM/yyyy', {
                             locale: es,
                           })}
                         </span>
                       </div>
-                      <div className='text-xs text-gray-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1'>
+                      <div className='mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-subtle'>
                         {transaction.balance_total !== null ? (
                           <>
                             <span>
                               Balance Total:{' '}
-                              <span className={`font-medium ${
-                                transaction.balance_total >= 0 ? 'text-green-600' : 'text-red-600'
+                              <span className={`tabular-nums ${
+                                transaction.balance_total >= 0 ? 'text-success' : 'text-destructive'
                               }`}>
                                 {formatAmount(transaction.balance_total)}
                               </span>
@@ -1056,15 +1046,15 @@ export function Dashboard({
                             <span>•</span>
                             <span>
                               Balance Líquido:{' '}
-                              <span className={`font-medium ${
-                                liquidBalanceAtTransaction! >= 0 ? 'text-blue-600' : 'text-red-600'
+                              <span className={`tabular-nums ${
+                                liquidBalanceAtTransaction! >= 0 ? 'text-info' : 'text-destructive'
                               }`}>
                                 {formatAmount(liquidBalanceAtTransaction!)}
                               </span>
                             </span>
                           </>
                         ) : (
-                          <span className='text-gray-400 dark:text-gray-600 italic'>
+                          <span className='italic'>
                             Balances no disponibles (transacción legacy)
                           </span>
                         )}
@@ -1072,10 +1062,10 @@ export function Dashboard({
                     </div>
                   </div>
                   <div
-                    className={`font-semibold flex-shrink-0 text-right ${
+                    className={`shrink-0 text-right text-title-sm tabular-nums ${
                       transaction.type === 'income'
-                        ? 'text-green-600'
-                        : 'text-red-600'
+                        ? 'text-success'
+                        : 'text-foreground'
                     }`}
                   >
                     {transaction.type === 'income' ? '+' : '-'}{formatAmount(transaction.amount)}
@@ -1090,9 +1080,7 @@ export function Dashboard({
               );
             })}
                 {transactions.length === 0 && (
-                  <div className='text-center text-gray-500 py-8'>
-                    No hay transacciones registradas
-                  </div>
+                  <EmptyState icon={Receipt}>No hay transacciones registradas</EmptyState>
                 )}
               </div>
             </CardContent>

@@ -36,10 +36,10 @@ export function SectionsPreferencesDialog({ open, onOpenChange }: SectionsPrefer
             Seleccioná qué secciones querés ver en el dashboard.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2">
+        <div className="divide-y rounded-md border px-4">
           {SECTION_LABELS.map(({ key, label }) => (
-            <div key={key} className="flex items-center justify-between">
-              <Label htmlFor={`section-${key}`} className="text-sm font-medium cursor-pointer">
+            <div key={key} className="flex min-h-14 items-center justify-between gap-4 py-3">
+              <Label htmlFor={`section-${key}`} className="min-w-0 flex-1 cursor-pointer text-sm font-medium">
                 {label}
               </Label>
               <Switch
@@ -50,8 +50,8 @@ export function SectionsPreferencesDialog({ open, onOpenChange }: SectionsPrefer
             </div>
           ))}
         </div>
-        <div className="flex justify-end pt-2">
-          <Button variant="outline" size="sm" onClick={resetPreferences}>
+        <div className="flex justify-end">
+          <Button variant="outline" className="w-full sm:w-auto" onClick={resetPreferences}>
             Restablecer todo
           </Button>
         </div>

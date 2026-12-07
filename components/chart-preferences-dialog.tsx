@@ -38,10 +38,10 @@ export function ChartPreferencesDialog({ open, onOpenChange }: ChartPreferencesD
             Seleccioná qué gráficos querés ver en el dashboard.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2">
+        <div className="divide-y rounded-md border px-4">
           {CHART_LABELS.map(({ key, label }) => (
-            <div key={key} className="flex items-center justify-between">
-              <Label htmlFor={`chart-${key}`} className="text-sm font-medium cursor-pointer">
+            <div key={key} className="flex min-h-14 items-center justify-between gap-4 py-3">
+              <Label htmlFor={`chart-${key}`} className="min-w-0 flex-1 cursor-pointer text-sm font-medium">
                 {label}
               </Label>
               <Switch
@@ -52,8 +52,8 @@ export function ChartPreferencesDialog({ open, onOpenChange }: ChartPreferencesD
             </div>
           ))}
         </div>
-        <div className="flex justify-end pt-2">
-          <Button variant="outline" size="sm" onClick={resetPreferences}>
+        <div className="flex justify-end">
+          <Button variant="outline" className="w-full sm:w-auto" onClick={resetPreferences}>
             Restablecer todo
           </Button>
         </div>
