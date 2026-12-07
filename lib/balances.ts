@@ -68,3 +68,51 @@ export async function recalculateAllBalances(
     }
   }
 }
+
+export interface BalanceSyncRow {
+  id: string
+  type: string
+  amount: number
+  balance_total: number | null
+}
+
+const round2 = (value: number) => Math.round(value * 100) / 100
+
+/**
+ * Running balance (in date order) that each row should store, keeping only the rows whose stored
+ * value is off by a cent or more. After an edit these are the edited movement and the later ones.
+ */
+export function computeBalanceUpdates(rows: readonly BalanceSyncRow[]): { id: string; balance_total: number }[] {
+  const updates: { id: string; balance_total: number }[] = []
+  let running = 0
+  for (const row of rows) {
+    running = row.type === "income" ? running + row.amount : running - row.amount
+    const expected = round2(running)
+    if (row.balance_total === null || Math.abs(row.balance_total - expected) >= 0.005) {
+      updates.push({ id: row.id, balance_total: expected })
+    }
+  }
+  return updates
+}
+
+/** Rewrites only the running balances that changed. Safe to run again after a partial failure. */
+export async function syncBalances(userId: string, client: SupabaseClient<Database>): Promise<number> {
+  const rows: BalanceSyncRow[] = await fetchAllTransactionsOrdered(
+    client,
+    userId,
+    "id, type, amount, date, created_at, balance_total"
+  )
+  const updates = computeBalanceUpdates(rows)
+  const BATCH = 50
+  for (let i = 0; i < updates.length; i += BATCH) {
+    const results = await Promise.all(
+      updates.slice(i, i + BATCH).map(({ id, balance_total }) =>
+        client.from("transactions").update({ balance_total }).eq("id", id).eq("user_id", userId)
+      )
+    )
+    for (const result of results) {
+      if (result.error) throw result.error
+    }
+  }
+  return updates.length
+}
