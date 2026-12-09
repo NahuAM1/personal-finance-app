@@ -73,6 +73,27 @@ export function usageRecordOf(
   };
 }
 
+/**
+ * One row for the calls of one use, as a turn of the chat records them: what all of them
+ * took and cost, and how the last one ended. Null: there was no call.
+ */
+export function sumUsageRecords(records: readonly UsageRecord[]): UsageRecord | null {
+  const [first] = records;
+  const last = records.at(-1);
+  if (!first || !last) return null;
+  const sum = (of: (record: UsageRecord) => number): number =>
+    records.reduce((total, record) => total + of(record), 0);
+  const costs = records.map(({ estimatedCostMicros }) => estimatedCostMicros);
+  return {
+    ...first,
+    inputTokens: sum(({ inputTokens }) => inputTokens),
+    outputTokens: sum(({ outputTokens }) => outputTokens),
+    cachedInputTokens: sum(({ cachedInputTokens }) => cachedInputTokens),
+    estimatedCostMicros: costs.some((cost) => cost === null) ? null : sum(({ estimatedCostMicros }) => estimatedCostMicros ?? 0),
+    outcome: last.outcome,
+  };
+}
+
 /** It never fails: a use that cannot be recorded is logged, and goes on. */
 export async function recordUsage(
   server: SupabaseClient<Database>,
