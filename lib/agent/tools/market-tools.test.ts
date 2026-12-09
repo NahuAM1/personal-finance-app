@@ -6,7 +6,7 @@ import { ChangeLog } from "./change-log";
 import { APP_TIME_ZONE } from "./local-time";
 import { createMarketData } from "./market-data";
 import type { FetchJson } from "./market-data";
-import { createMarketTools } from "./market-tools";
+import { createMarketTools, limitedSearch } from "./market-tools";
 import type { WebSearch } from "./market-tools";
 
 // The dollar, the market and the web: what the agent says of them comes from these answers.
@@ -175,6 +175,52 @@ describe("search_web", () => {
 
     expect(await run("search_web", { query: "dólar" })).toMatchObject({ ok: false, error: "unavailable" });
     expect(aborted).toBe(true);
+  });
+
+  it("says that the person searched too much today when the limit of the day stops it", async () => {
+    const { run } = setup(markets, async () => err({ code: "limit_reached" }));
+
+    expect(await run("search_web", { query: "dólar" })).toEqual({
+      ok: false,
+      error: "limit_reached",
+      message: "Llegaste al límite de búsquedas en la web por hoy. Probá de nuevo mañana.",
+    });
+  });
+});
+
+describe("limitedSearch", () => {
+  it("searches while the person is within the limit, with the query and the signal", async () => {
+    const asked: [string, AbortSignal][] = [];
+    const counted: string[] = [];
+    const search = limitedSearch(
+      async (query, signal) => {
+        asked.push([query, signal]);
+        return ok([]);
+      },
+      async () => {
+        counted.push("search");
+        return true;
+      },
+    );
+    const signal = new AbortController().signal;
+
+    expect(await search("dólar", signal)).toEqual(ok([]));
+    expect(counted).toEqual(["search"]);
+    expect(asked).toEqual([["dólar", signal]]);
+  });
+
+  it("does not search past the limit: the search is paid with the app's key", async () => {
+    const asked: string[] = [];
+    const search = limitedSearch(
+      async (query) => {
+        asked.push(query);
+        return ok([]);
+      },
+      async () => false,
+    );
+
+    expect(await search("dólar", new AbortController().signal)).toEqual(err({ code: "limit_reached" }));
+    expect(asked).toEqual([]);
   });
 });
 

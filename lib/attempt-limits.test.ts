@@ -100,6 +100,31 @@ describe("withinLimit", () => {
     });
   });
 
+  it("chat_turn: 30 messages to the agent in 5 minutes, with a key of its own", async () => {
+    const { server, calls } = limiter(() => Response.json(true));
+    await withinLimit(server, "chat_turn", USER_ID);
+
+    expect(asked(calls[0])).toEqual({
+      attempt_key: expect.stringMatching(/^[0-9a-f]{64}$/),
+      max_attempts: 30,
+      window_seconds: 5 * 60,
+    });
+    expect(asked(calls[0]).attempt_key).not.toBe(await keyOf(USER_ID));
+  });
+
+  it("web_search: 20 searches of the web of the agent a day, with a key of its own", async () => {
+    const { server, calls } = limiter(() => Response.json(true));
+    await withinLimit(server, "web_search", USER_ID);
+    await withinLimit(server, "chat_turn", USER_ID);
+
+    expect(asked(calls[0])).toEqual({
+      attempt_key: expect.stringMatching(/^[0-9a-f]{64}$/),
+      max_attempts: 20,
+      window_seconds: 24 * 60 * 60,
+    });
+    expect(asked(calls[0]).attempt_key).not.toBe(asked(calls[1]).attempt_key);
+  });
+
   it.each([true, false])("says what the database says: %s", async (allowed) => {
     const { server } = limiter(() => Response.json(allowed));
 

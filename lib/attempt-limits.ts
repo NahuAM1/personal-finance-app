@@ -7,7 +7,8 @@ import type { Database } from "@/types/database";
 // Ported from AUREN's src/modules/auth/attempt-limits.ts: how many times a person tried
 // something lately, counted by `public.take_attempt` (supabase/migrations/*_attempt_limits.sql).
 // Every request leaves from the same servers, so what a provider limits by address would be
-// shared by everyone. Only the key checks of this app are limited.
+// shared by everyone. The key checks, the messages to the agent and its searches of the web
+// are limited.
 
 interface Limit {
   attempts: number;
@@ -15,11 +16,16 @@ interface Limit {
 }
 
 const MINUTE = 60;
+const DAY = 24 * 60 * MINUTE;
 
 /** Per person. */
 const LIMITS = {
   /** Each one is a call to a provider, paid by the person whose key it is, or by nobody. */
   key_check: { attempts: 10, seconds: 10 * MINUTE },
+  /** As AUREN's: it may be their own money, but the servers are everybody's. */
+  chat_turn: { attempts: 30, seconds: 5 * MINUTE },
+  /** Each one may be a search paid with the app's key (TAVILY_API_KEY), whoever pays the AI. */
+  web_search: { attempts: 20, seconds: DAY },
 } as const satisfies { readonly [action: string]: Limit };
 
 export type LimitedAction = keyof typeof LIMITS;

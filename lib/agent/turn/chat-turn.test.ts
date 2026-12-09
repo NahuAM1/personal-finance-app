@@ -264,6 +264,42 @@ describe("the tools of a turn", () => {
     expect(turn.scripted.asked).toHaveLength(MAX_STEPS);
     expect(done).toEqual(ok(expect.objectContaining({ status: "interrupted", reason: "step_limit" })));
   });
+
+  it("search the web at most 4 times in a step: the searches are paid with the app's key", async () => {
+    const searchFor = (index: number): AssistantPart => ({
+      type: "tool-call",
+      toolCallId: `search-${index}`,
+      toolName: "search_web",
+      input: { query: `dólar ${index}` },
+    });
+    const fiveSearches: ScriptedAnswer = ok({
+      parts: [0, 1, 2, 3, 4].map(searchFor),
+      finish: "complete",
+      usage: SOME_USAGE,
+    });
+    const turn = world([fiveSearches, callsTool("get_savings_goals", {}), writes("Listo")]);
+    const searched: string[] = [];
+    const deps: TurnDeps = {
+      ...turn.deps,
+      search: async (query) => {
+        searched.push(query);
+        return ok([]);
+      },
+    };
+
+    const done = await runChatTurn(deps, said("buscá el dólar"));
+
+    expect(done.ok).toBe(true);
+    expect(searched).toEqual(["dólar 0", "dólar 1", "dólar 2", "dólar 3"]);
+    const told = turn.scripted.asked[1]?.request.messages.at(-1);
+    const outputs = told?.role === "tool" ? told.content.map(({ output }) => output.value) : [];
+    expect(outputs.slice(0, 4)).toEqual(Array.from({ length: 4 }, () => ({ ok: true, results: [] })));
+    expect(outputs[4]).toEqual({
+      ok: false,
+      error: "limit_reached",
+      message: "Como mucho 4 búsquedas en la web por vez. Usá lo que encontraste.",
+    });
+  });
 });
 
 describe("the AI of a turn", () => {

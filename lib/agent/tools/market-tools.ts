@@ -17,7 +17,8 @@ export interface SearchResult {
 }
 
 export interface SearchFailure {
-  code: "unavailable";
+  /** limit_reached: the person searched as much as a day allows (lib/attempt-limits, web_search). */
+  code: "unavailable" | "limit_reached";
 }
 
 /**
@@ -25,6 +26,17 @@ export interface SearchFailure {
  * search that could not be done is a failure. It stops when `signal` aborts.
  */
 export type WebSearch = (query: string, signal: AbortSignal) => Promise<Result<SearchResult[], SearchFailure>>;
+
+/**
+ * The search, while `allow` says that the person is within their limit: it counts each one.
+ * The searches are paid with the app's key, whoever pays the AI that asks for them.
+ */
+export function limitedSearch(search: WebSearch, allow: () => Promise<boolean>): WebSearch {
+  return async (query, signal) => {
+    if (!(await allow())) return err({ code: "limit_reached" });
+    return search(query, signal);
+  };
+}
 
 export interface MarketToolDeps {
   market: MarketData;
@@ -100,6 +112,12 @@ export function createMarketTools({ market, search, searchMs, log }: MarketToolD
       inputSchema: z.strictObject({ query: lineOfText(200) }),
       async handle({ query }) {
         const found = await searchInTime(search, query, searchMs);
+        if (!found.ok && found.error.code === "limit_reached") {
+          return err({
+            code: "limit_reached",
+            message: "Llegaste al límite de búsquedas en la web por hoy. Probá de nuevo mañana.",
+          });
+        }
         if (!found.ok) {
           return err({ code: "unavailable", message: "La búsqueda en la web no respondió. No hay resultados." });
         }

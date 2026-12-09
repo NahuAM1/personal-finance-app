@@ -1,7 +1,6 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 import { Camera, Mic } from 'lucide-react';
 import { toast } from 'sonner';
@@ -14,7 +13,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useAuth } from '@/contexts/auth-context';
 import { useFormContext } from '@/contexts/form-context';
 import { useAgentContext } from '@/contexts/agent-context';
 import { useCurrency } from '@/hooks/use-currency';
@@ -33,7 +31,7 @@ import {
   type NewTransaction,
 } from '@/lib/new-movement/draft';
 import { parseVoiceTransaction, type VoiceTransaction } from '@/lib/new-movement/voice';
-import { USER_ROLES, type Transaction } from '@/types/database';
+import type { Transaction } from '@/types/database';
 import { MovementForm, type MovementDateField } from './movement-form';
 import { VoicePanel } from './voice-panel';
 import { useVoiceTransaction } from './use-voice-transaction';
@@ -126,8 +124,6 @@ function NewMovementBody({
   const forms = useFormContext();
   const { baseCurrency, isReconverting } = useCurrency();
   const { openReceiptScanner } = useAgentContext();
-  const { hasRole } = useAuth();
-  const router = useRouter();
 
   const [editDraft, setEditDraft] = useState<EditDraft | null>(() =>
     movement ? editDraftFromTransaction(movement, baseCurrency) : null
@@ -271,9 +267,7 @@ function NewMovementBody({
         title='Escanear ticket'
         onClick={() => {
           onClose();
-          // The scanner opens in the agent's drawer, and the agent is Premium/Admin.
-          if (hasRole([USER_ROLES.PREMIUM, USER_ROLES.ADMIN])) openReceiptScanner();
-          else router.push('/smartpocket?tab=tickets');
+          openReceiptScanner();
         }}
       >
         <Camera aria-hidden='true' />

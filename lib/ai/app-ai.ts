@@ -140,9 +140,9 @@ const appMetadataSchema = z.object({
 });
 
 /**
- * Reads the role from `app_metadata`, which only the server can write: the field that
- * app/api/agent/route.ts checks today. A missing or unknown one is free. Never pass
- * `user_metadata` here: users can edit it.
+ * Reads the role from `app_metadata`, which only the server can write: the role by which the
+ * AI routes choose whether the app's AI may answer (lib/agent/chat/agent-route.ts among them).
+ * A missing or unknown one is free. Never pass `user_metadata` here: users can edit it.
  */
 export function roleFromAppMetadata(appMetadata: UserAppMetadata | null): UserRole {
   const parsed = appMetadataSchema.safeParse(appMetadata);

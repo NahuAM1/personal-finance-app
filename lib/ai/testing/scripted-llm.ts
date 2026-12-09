@@ -32,10 +32,13 @@ export function scriptedLlm(...answers: ScriptedAnswer[]): ScriptedLlm {
   return {
     asked,
     llm: {
-      async streamChat(connection, request): ReturnType<LlmPort["streamChat"]> {
+      async streamChat(connection, request, _signal, onText): ReturnType<LlmPort["streamChat"]> {
         asked.push({ connection, request });
         const answer = left.shift();
         if (!answer) throw new Error("The model was called more than expected");
+        // As a provider streams it: the text of an answer, before the answer.
+        const said = answer.ok ? answer.value.parts : answer.error.parts;
+        for (const part of said) if (part.type === "text") onText(part.text);
         return answer;
       },
     },

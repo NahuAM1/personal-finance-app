@@ -2,7 +2,9 @@
 // Uses Tavily API (https://tavily.com) — purpose-built for AI agents.
 // Falls back to Wikipedia API (free, no key needed) for definitions/concepts.
 // Returns empty array if all sources fail — agent continues without web context.
-// The tool of the new agent uses searchWebOrFail: there a failed search is a failure.
+// The tool of the new agent uses searchWebOrFail: there a failed search is a failure. Tavily is
+// paid with the app's key, so the agent's searches are capped per step (lib/agent/turn/chat-turn)
+// and counted per person and day (web_search of lib/attempt-limits, lib/agent/chat/agent-deps).
 
 import { z } from 'zod';
 import { err, ok } from '@/lib/result';

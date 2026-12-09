@@ -22,7 +22,6 @@ import * as api from '@/lib/database-api';
 import { useToast } from '@/hooks/use-toast';
 
 import type { Transaction, ExpensePlan, CreditPurchase, CreditInstallment, Investment, Loan, LoanPayment, Service, OmitNew } from '@/types/database';
-import { USER_ROLES } from '@/types/database';
 import { AppTopBar } from '@/components/app-shell/app-top-bar';
 import { BottomNav } from '@/components/app-shell/bottom-nav';
 import { SideNav } from '@/components/app-shell/side-nav';
@@ -39,7 +38,7 @@ import { isSupportedCurrency } from '@/lib/currency/currencies';
 import { useCurrency } from '@/hooks/use-currency';
 
 function FinanceAppContent() {
-  const { user, hasRole } = useAuth();
+  const { user } = useAuth();
   const { rateType, baseCurrency } = useCurrency();
   const { toast } = useToast();
   const { setOnActionCompleted, openReceiptScanner } = useAgentContext();
@@ -264,14 +263,11 @@ function FinanceAppContent() {
     void loadData();
   };
 
-  // Escanear ticket is everyone's. Its scanner opens in the agent's drawer, and the agent is
-  // Premium/Admin (its route checks the role), so the rest scan in SmartPocket.
-  const hasAgent = hasRole([USER_ROLES.PREMIUM, USER_ROLES.ADMIN]);
-
+  // Escanear ticket is everyone's: its scanner opens in the agent's drawer, and whose AI reads
+  // it is chosen by the routes (their own key, the app's for Premium, or "Conectar tu IA").
   const handleQuickAction = (action: QuickAction) => {
     if (action === 'scan-receipt') {
-      if (hasAgent) openReceiptScanner();
-      else router.push('/smartpocket?tab=tickets');
+      openReceiptScanner();
       return;
     }
     if (action === 'pay-installment') {

@@ -132,6 +132,8 @@ const STORE_MS = 10_000;
 const TOOL_MS = 20_000;
 
 const MAX_CALLS_PER_STEP = 12;
+/** Searches are paid with the app's key: a few per step, and a day's of each person. */
+const MAX_SEARCHES_PER_STEP = 4;
 const MAX_HISTORY_MESSAGES = 200;
 /** The movements of the context: the last ones of these days. */
 const RECENT_DAYS = 60;
@@ -428,8 +430,14 @@ class Turn {
     step: number,
   ): Promise<ToolResultPart[]> {
     const results: ToolResultPart[] = [];
+    let searches = 0;
     for (const [index, { toolCallId, toolName, input }] of calls.entries()) {
-      const output = await this.runCall(toolName, input, session, index);
+      const isSearch = toolName === "search_web";
+      if (isSearch) searches += 1;
+      const output =
+        isSearch && searches > MAX_SEARCHES_PER_STEP
+          ? refusal("limit_reached", `Como mucho ${MAX_SEARCHES_PER_STEP} búsquedas en la web por vez. Usá lo que encontraste.`)
+          : await this.runCall(toolName, input, session, index);
       results.push({
         type: "tool-result",
         toolCallId,
