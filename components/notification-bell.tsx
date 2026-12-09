@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
 import { formatDistanceToNow, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,

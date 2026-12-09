@@ -1,6 +1,8 @@
 'use client';
 
+import { localDateOf } from '@/lib/dates/local-time';
 import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Dashboard, type QuickAction } from '@/components/dashboard';
 import { NewMovementSheet } from '@/components/new-movement/new-movement-sheet';
@@ -13,6 +15,7 @@ import { History } from '@/components/history';
 import { Services } from '@/components/services';
 import { Trips } from '@/components/trips/trips';
 import { NAVIGATE_TAB_EVENT, DATA_CHANGED_EVENT } from '@/lib/app-events';
+import { OPEN_AI_SETTINGS_EVENT, asksForAiSettings } from '@/lib/ai/settings/connect-ai';
 import { ReconversionProgress } from '@/components/currency/reconversion-progress';
 import { useAuth } from '@/contexts/auth-context';
 import { AuthGuard } from '@/components/auth-guard';
@@ -20,7 +23,6 @@ import * as api from '@/lib/database-api';
 import { useToast } from '@/hooks/use-toast';
 
 import type { Transaction, ExpensePlan, CreditPurchase, CreditInstallment, Investment, Loan, LoanPayment, Service, OmitNew } from '@/types/database';
-import { USER_ROLES } from '@/types/database';
 import { AppTopBar } from '@/components/app-shell/app-top-bar';
 import { BottomNav } from '@/components/app-shell/bottom-nav';
 import { SideNav } from '@/components/app-shell/side-nav';
@@ -37,10 +39,11 @@ import { isSupportedCurrency } from '@/lib/currency/currencies';
 import { useCurrency } from '@/hooks/use-currency';
 
 function FinanceAppContent() {
-  const { user, hasRole } = useAuth();
+  const { user } = useAuth();
   const { rateType, baseCurrency } = useCurrency();
   const { toast } = useToast();
   const { setOnActionCompleted, openReceiptScanner } = useAgentContext();
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [expensePlans, setExpensePlans] = useState<ExpensePlan[]>([]);
@@ -69,6 +72,8 @@ function FinanceAppContent() {
   } | null>(null);
   // Bumped after every save so Movimientos (which loads its own list) refetches.
   const [movementsVersion, setMovementsVersion] = useState(0);
+  // Tu IA was asked for, and Más has not opened it yet.
+  const [aiSettingsRequested, setAiSettingsRequested] = useState(false);
 
   const openNewMovement = (type: MovementKind = 'expense') => {
     setEditingMovement(null);
@@ -103,6 +108,22 @@ function FinanceAppContent() {
     window.addEventListener(NAVIGATE_TAB_EVENT, handler);
     return () => window.removeEventListener(NAVIGATE_TAB_EVENT, handler);
   }, []);
+
+  // "Conectar tu IA" (components/ai-settings/ai-toasts.ts): Más, with Tu IA open. Another page
+  // comes here as /?settings=ai, which then leaves the address.
+  useEffect(() => {
+    const openAiSettings = () => {
+      setActiveTab('more');
+      sessionStorage.setItem('activeTab', 'more');
+      setAiSettingsRequested(true);
+    };
+    if (asksForAiSettings(window.location.search)) {
+      openAiSettings();
+      router.replace('/', { scroll: false });
+    }
+    window.addEventListener(OPEN_AI_SETTINGS_EVENT, openAiSettings);
+    return () => window.removeEventListener(OPEN_AI_SETTINGS_EVENT, openAiSettings);
+  }, [router]);
 
   const {
     setIncomeMoney,
@@ -243,9 +264,8 @@ function FinanceAppContent() {
     void loadData();
   };
 
-  // Escanear ticket is Premium/Admin, like the receipt scanner itself.
-  const canScanReceipt = hasRole([USER_ROLES.PREMIUM, USER_ROLES.ADMIN]);
-
+  // Escanear ticket is everyone's: its scanner opens in the agent's drawer, and whose AI reads
+  // it is chosen by the routes (their own key, the app's for Premium, or "Conectar tu IA").
   const handleQuickAction = (action: QuickAction) => {
     if (action === 'scan-receipt') {
       openReceiptScanner();
@@ -294,7 +314,7 @@ function FinanceAppContent() {
     if (!user) return;
 
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateOf(new Date());
       await api.payCreditInstallment(installmentId, user.id, today, money);
 
       toast({
@@ -317,7 +337,7 @@ function FinanceAppContent() {
     if (!user || installmentIds.length === 0) return;
 
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateOf(new Date());
       const paid = await api.payCreditInstallments(installmentIds, user.id, today);
 
       toast({
@@ -367,7 +387,7 @@ function FinanceAppContent() {
     if (!user) return;
 
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateOf(new Date());
       await api.liquidateInvestment(investmentId, user.id, today, actualReturn);
 
       toast({
@@ -390,7 +410,7 @@ function FinanceAppContent() {
     if (!user) return;
 
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateOf(new Date());
       const result = await api.partialSellCurrency(investmentId, user.id, unitsSold, sellExchangeRate, today);
 
       toast({
@@ -567,7 +587,7 @@ function FinanceAppContent() {
     try {
       let amountInPlanCurrency = amount;
       if (depositCurrency && depositCurrency !== plan.currency) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = localDateOf(new Date());
         const rate = await resolveRate(depositCurrency, plan.currency, today, rateType);
         amountInPlanCurrency = roundAmount(amount * rate);
       }
@@ -646,7 +666,7 @@ function FinanceAppContent() {
     if (!user) return;
 
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateOf(new Date());
       await api.payLoanPayment(paymentId, user.id, today, money);
 
       toast({
@@ -818,7 +838,7 @@ function FinanceAppContent() {
               loanPayments={loanPayments}
               services={services}
               onQuickAction={handleQuickAction}
-              canScanReceipt={canScanReceipt}
+              canScanReceipt
               onNavigate={handleTabChange}
             />
           </TabsContent>
@@ -877,7 +897,11 @@ function FinanceAppContent() {
           </TabsContent>
 
           <TabsContent value='more'>
-            <MoreScreen onNavigate={handleTabChange} />
+            <MoreScreen
+              onNavigate={handleTabChange}
+              aiSettingsRequested={aiSettingsRequested}
+              onAiSettingsShown={() => setAiSettingsRequested(false)}
+            />
           </TabsContent>
         </Tabs>
         </main>

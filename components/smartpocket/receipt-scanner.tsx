@@ -8,11 +8,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Camera, Upload, Loader2, ScanLine, ShoppingCart, Store, CalendarDays, DollarSign } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { AiRouteError, toastAiNotice, toastAiProblem } from '@/components/ai-settings/ai-toasts';
+import { routeProblemOf } from '@/lib/ai/settings/connect-ai';
 import { useAuth } from '@/contexts/auth-context';
 import { addTransaction } from '@/lib/database-api';
 import { expenseCategories } from '@/public/constants';
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import Image from 'next/image';
 
 interface ScannedTicket {
@@ -143,17 +145,13 @@ export function ReceiptScanner({ onScanComplete }: ReceiptScannerProps) {
       });
 
       if (!response.ok) {
-        let errorMessage = 'Error al escanear el ticket';
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.error || errorMessage;
-        } catch {
-          // Response wasn't valid JSON (common on iOS Safari timeouts)
-        }
-        throw new Error(errorMessage);
+        // Not JSON is common on iOS Safari timeouts. `code`: a refusal that their own AI gets past.
+        const problem = await routeProblemOf(response);
+        throw new AiRouteError(problem.message ?? 'Error al escanear el ticket', problem.code);
       }
 
-      let data: { ticket: ScannedTicket; items: { product_name: string; quantity: number; unit_price: number; total_price: number; category: string }[] };
+      // `notice`: why their own AI did not read it, when the app's did.
+      let data: { ticket: ScannedTicket; items: { product_name: string; quantity: number; unit_price: number; total_price: number; category: string }[]; notice?: string };
       try {
         data = await response.json();
       } catch {
@@ -164,6 +162,7 @@ export function ReceiptScanner({ onScanComplete }: ReceiptScannerProps) {
         title: 'Ticket escaneado',
         description: 'Los items fueron extraídos correctamente',
       });
+      if (data.notice) toastAiNotice(data.notice);
 
       setSelectedFile(null);
       setPreview(null);
@@ -179,11 +178,11 @@ export function ReceiptScanner({ onScanComplete }: ReceiptScannerProps) {
           : `Compra en ${data.ticket.store_name}`
       );
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: error instanceof Error ? error.message : 'No se pudo escanear el ticket',
-        variant: 'destructive',
-      });
+      toastAiProblem(
+        'Error',
+        error instanceof Error ? error.message : 'No se pudo escanear el ticket',
+        error instanceof AiRouteError ? error.code : null,
+      );
     } finally {
       setScanning(false);
     }

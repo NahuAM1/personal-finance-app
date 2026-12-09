@@ -13,7 +13,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AccessControl } from '@/components/access-control';
 import { useFormContext } from '@/contexts/form-context';
 import { useAgentContext } from '@/contexts/agent-context';
 import { useCurrency } from '@/hooks/use-currency';
@@ -32,7 +31,7 @@ import {
   type NewTransaction,
 } from '@/lib/new-movement/draft';
 import { parseVoiceTransaction, type VoiceTransaction } from '@/lib/new-movement/voice';
-import { USER_ROLES, type Transaction } from '@/types/database';
+import type { Transaction } from '@/types/database';
 import { MovementForm, type MovementDateField } from './movement-form';
 import { VoicePanel } from './voice-panel';
 import { useVoiceTransaction } from './use-voice-transaction';
@@ -247,7 +246,7 @@ function NewMovementBody({
     : { mode: 'today', value: todayIso, label: formatTodayLabel(today) };
 
   const actions = isEdit ? undefined : (
-    <AccessControl allowedRoles={[USER_ROLES.PREMIUM]}>
+    <>
       <Button
         type='button'
         variant='outline'
@@ -273,7 +272,7 @@ function NewMovementBody({
       >
         <Camera aria-hidden='true' />
       </Button>
-    </AccessControl>
+    </>
   );
 
   const voiceActive = voice.recorderOpen || voice.processing;

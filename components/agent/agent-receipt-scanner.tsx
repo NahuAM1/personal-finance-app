@@ -4,6 +4,8 @@ import { useState, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Camera, Upload, Loader2, ScanLine, X } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { AiRouteError, toastAiNotice, toastAiProblem } from '@/components/ai-settings/ai-toasts';
+import { routeProblemOf } from '@/lib/ai/settings/connect-ai';
 
 interface ScanResult {
   storeName: string;
@@ -86,6 +88,8 @@ interface ScannedTicketResponse {
     notes: string | null;
   };
   items: { product_name: string; quantity: number; unit_price: number; total_price: number; category: string }[];
+  /** Why their own AI did not read it, when the app's did. */
+  notice?: string;
 }
 
 export function AgentReceiptScanner({ onComplete, onCancel }: AgentReceiptScannerProps) {
@@ -141,14 +145,9 @@ export function AgentReceiptScanner({ onComplete, onCancel }: AgentReceiptScanne
       });
 
       if (!response.ok) {
-        let errorMessage = 'Error al escanear el ticket';
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.error || errorMessage;
-        } catch {
-          // Response wasn't valid JSON
-        }
-        throw new Error(errorMessage);
+        // `code`: a refusal that their own AI gets past (lib/ai/features/replies.ts).
+        const problem = await routeProblemOf(response);
+        throw new AiRouteError(problem.message ?? 'Error al escanear el ticket', problem.code);
       }
 
       let data: ScannedTicketResponse;
@@ -158,6 +157,7 @@ export function AgentReceiptScanner({ onComplete, onCancel }: AgentReceiptScanne
         throw new Error('La respuesta del servidor no es valida. Intenta de nuevo.');
       }
 
+      if (data.notice) toastAiNotice(data.notice);
       onComplete({
         storeName: data.ticket.store_name,
         totalAmount: data.ticket.total_amount,
@@ -167,11 +167,11 @@ export function AgentReceiptScanner({ onComplete, onCancel }: AgentReceiptScanne
         imagePreview: preview!,
       });
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: error instanceof Error ? error.message : 'No se pudo escanear el ticket',
-        variant: 'destructive',
-      });
+      toastAiProblem(
+        'Error',
+        error instanceof Error ? error.message : 'No se pudo escanear el ticket',
+        error instanceof AiRouteError ? error.code : null,
+      );
     } finally {
       setScanning(false);
     }

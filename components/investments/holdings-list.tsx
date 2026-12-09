@@ -1,7 +1,7 @@
 'use client';
 
 import { format, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import { useCurrency } from '@/hooks/use-currency';
 import { getHoldingSubtitle, getHoldingValue } from '@/lib/investments/portfolio';
 import { cn } from '@/lib/utils';

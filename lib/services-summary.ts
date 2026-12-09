@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import type { ServiceWithStatus } from '@/lib/services';
 
 /** Month totals of the active services, as the Stitch "Total {Mes}" card shows them. */

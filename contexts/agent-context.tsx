@@ -1,32 +1,24 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { AgentAction } from '@/types/agent';
-import type {
-  AgentActionType,
-  AgentStatus,
-  AgentMessage,
-  AgentPayload,
-  AgentClarificationPayload,
-  AddTransactionPayload,
-  CreateSavingsGoalPayload,
-  CreateInvestmentPayload,
-  ScanReceiptPayload,
-  ConversationMessage,
-} from '@/types/agent';
-import type { Transaction, ExpensePlan, Investment, OmitNew } from '@/types/database';
-import type { SavingsDepositPayload, DeleteTransactionPayload } from '@/types/agent';
-import { classifyIntent, executeStrategy, fetchPostConfirmMessage, fetchWelcomeMessage } from '@/lib/agent/agent-service';
-import { buildAgentCreditPurchase } from '@/lib/agent/credit-purchase-builder';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { z } from 'zod';
+import { openAiSettings, toastAiNotice } from '@/components/ai-settings/ai-toasts';
+import { useAuth } from '@/contexts/auth-context';
+import { useCurrency } from '@/hooks/use-currency';
+import { createAgentChatClient } from '@/lib/agent/chat/chat-client';
+import { INITIAL_CHAT, chatReducer, isAnswering } from '@/lib/agent/chat/chat-state';
+import type { AgentChatState } from '@/lib/agent/chat/chat-state';
+import { MAX_TEXT_LENGTH } from '@/lib/agent/chat/chat-view';
+import type { ChatEvent } from '@/lib/agent/chat/chat-view';
+import { scannedReceiptMessage } from '@/lib/agent/chat/scanned-receipt';
 import { createTTSService } from '@/lib/agent/tts/tts-service';
 import type { TTSService } from '@/lib/agent/tts/tts-service';
-import { useAuth } from '@/contexts/auth-context';
-import * as api from '@/lib/database-api';
-import { useCurrency } from '@/hooks/use-currency';
-import { resolveMoney } from '@/lib/currency/resolve-money';
-import { isSupportedCurrency } from '@/lib/currency/currencies';
 
-interface ScanCompleteData {
+// The agent of the whole app: one request per message to /api/agent, which stores the
+// conversation and writes what the person tells it on the server. The answer says what it saved,
+// with "Deshacer" (/api/agent/undo); nothing is written from the browser.
+
+export interface ScanCompleteData {
   storeName: string;
   totalAmount: number;
   ticketDate: string;
@@ -35,24 +27,19 @@ interface ScanCompleteData {
   imagePreview: string;
 }
 
-interface SessionPreferences {
-  lastUsedCategories: string[];
-  frequentDescriptions: string[];
-}
-
 interface AgentContextType {
   isOpen: boolean;
-  status: AgentStatus;
-  messages: AgentMessage[];
-  pendingPayload: AgentPayload | null;
-  pendingImagePreview: string | null;
+  chat: AgentChatState;
+  /** Whether an answer is coming: nothing else can be sent meanwhile. */
+  answering: boolean;
+  greeting: string;
   voiceEnabled: boolean;
   isSpeaking: boolean;
   scannerActive: boolean;
-  sendTranscription: (text: string) => Promise<void>;
-  confirmAction: () => Promise<void>;
-  cancelAction: () => void;
-  selectCreditPurchaseCard: (cardId: string | null) => void;
+  sendMessage: (text: string) => void;
+  undoAnswer: (answerId: string) => void;
+  /** Opens "Tu IA" in Configuración, where the person connects their own AI. */
+  connectAi: () => void;
   toggleDrawer: () => void;
   toggleVoice: () => void;
   setOnActionCompleted: (callback: () => void) => void;
@@ -64,70 +51,56 @@ interface AgentContextType {
 
 const AgentContext = createContext<AgentContextType | null>(null);
 
-interface AgentProviderProps {
-  children: React.ReactNode;
+const nameSchema = z.object({ full_name: z.string() });
+
+/** How the drawer greets them: by the first of their names, if they gave one. */
+function greetingOf(metadata: object | undefined): string {
+  const [first = ''] = (nameSchema.safeParse(metadata).data?.full_name ?? '').trim().split(/\s+/);
+  return first === '' ? 'Hola. ¿En qué te puedo ayudar?' : `Hola ${first}. ¿En qué te puedo ayudar?`;
 }
 
-function generateId(): string {
-  return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-}
-
-// Actions that require DB writes and confirmation
-const DB_ACTIONS: Set<AgentActionType> = new Set([
-  AgentAction.ADD_EXPENSE,
-  AgentAction.ADD_INCOME,
-  AgentAction.CREATE_SAVINGS_GOAL,
-  AgentAction.CREDIT_PURCHASE,
-  AgentAction.CREATE_INVESTMENT,
-  AgentAction.SAVINGS_DEPOSIT,
-  AgentAction.DELETE_TRANSACTION,
-]);
-
-// Actions that are display-only (no confirmation needed)
-const DISPLAY_ACTIONS: Set<AgentActionType> = new Set([
-  AgentAction.GENERAL_QUESTION,
-  AgentAction.MARKET_QUERY,
-  AgentAction.DOLLAR_RATE,
-  AgentAction.DATA_QUERY,
-]);
-
-export function AgentProvider({ children }: AgentProviderProps) {
+export function AgentProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const { baseCurrency, rateType } = useCurrency();
+  const { baseCurrency } = useCurrency();
+  const userId = user?.id ?? null;
+  const client = useMemo(() => createAgentChatClient(), []);
+  const [chat, dispatch] = useReducer(chatReducer, INITIAL_CHAT);
   const [isOpen, setIsOpen] = useState(false);
-  const [status, setStatus] = useState<AgentStatus>('idle');
-  const [messages, setMessages] = useState<AgentMessage[]>([]);
-  const [pendingPayload, setPendingPayload] = useState<AgentPayload | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [scannerActive, setScannerActive] = useState(false);
-  const [pendingImagePreview, setPendingImagePreview] = useState<string | null>(null);
-  const [pendingSequenceCount, setPendingSequenceCount] = useState(0);
 
-  // Clear conversation and state on sign out
-  useEffect(() => {
-    if (!user) {
-      setIsOpen(false);
-      setStatus('idle');
-      setMessages([]);
-      setPendingPayload(null);
-      setPendingImagePreview(null);
-      setScannerActive(false);
-      setPendingSequenceCount(0);
-      welcomeSentRef.current = false;
-      if (ttsServiceRef.current) {
-        ttsServiceRef.current.stop();
-      }
-    }
-  }, [user]);
-
+  const busyRef = useRef(false);
+  const stopperRef = useRef<AbortController | null>(null);
+  const voiceRef = useRef(voiceEnabled);
   const onActionCompletedRef = useRef<(() => void) | null>(null);
   const ttsServiceRef = useRef<TTSService | null>(null);
-  const welcomeSentRef = useRef(false);
-  const sessionPrefsRef = useRef<SessionPreferences>({
-    lastUsedCategories: [],
-    frequentDescriptions: [],
-  });
+  voiceRef.current = voiceEnabled;
+
+  // Nothing of the conversation stays when they sign out.
+  useEffect(() => {
+    if (userId) return;
+    stopperRef.current?.abort();
+    busyRef.current = false;
+    dispatch({ type: 'reset' });
+    setIsOpen(false);
+    setScannerActive(false);
+    ttsServiceRef.current?.stop();
+  }, [userId]);
+
+  // The stored conversation, each time the drawer opens: another page may have added to it.
+  useEffect(() => {
+    if (!isOpen || !userId || busyRef.current) return;
+    let isCurrent = true;
+    dispatch({ type: 'history_asked' });
+    void client.history().then((read) => {
+      if (!isCurrent) return;
+      dispatch(read.ok ? { type: 'history_loaded', messages: read.value } : { type: 'history_failed' });
+    });
+    return () => {
+      isCurrent = false;
+    };
+  }, [isOpen, userId, client]);
 
   const getTTSService = useCallback((): TTSService => {
     if (!ttsServiceRef.current) {
@@ -139,382 +112,106 @@ export function AgentProvider({ children }: AgentProviderProps) {
     return ttsServiceRef.current;
   }, []);
 
-  const speakIfEnabled = useCallback((text: string) => {
-    if (voiceEnabled) {
-      const service = getTTSService();
-      service.speak(text);
-    }
-  }, [voiceEnabled, getTTSService]);
+  const speakIfEnabled = useCallback(
+    (text: string) => {
+      if (voiceRef.current && text.trim() !== '') void getTTSService().speak(text);
+    },
+    [getTTSService],
+  );
 
-  const addMessage = useCallback((role: 'user' | 'assistant', content: string, payload?: AgentPayload) => {
-    const message: AgentMessage = {
-      id: generateId(),
-      role,
-      content,
-      payload,
-      timestamp: new Date(),
-    };
-    setMessages(prev => [...prev, message]);
-    return message;
-  }, []);
+  const sendMessage = useCallback(
+    (written: string) => {
+      const text = written.trim().slice(0, MAX_TEXT_LENGTH);
+      if (text === '' || busyRef.current) return;
+      busyRef.current = true;
+      dispatch({ type: 'sent', text });
 
-  const buildFollowUpSuggestion = useCallback((payload: AgentPayload): string | null => {
-    if (payload.action === AgentAction.ADD_EXPENSE) {
-      const p = payload as AddTransactionPayload;
-      const suggestions: Record<string, string> = {
-        'Compras': '¿Querés ver cuánto llevás en Compras este mes?',
-        'Delivery': '¿Querés comparar cuánto gastaste en Delivery este mes versus el anterior?',
-        'Salidas': '¿Te gustaría ver tu resumen de entretenimiento del mes?',
-        'Auto': '¿Querés ver el total de gastos en Auto este mes?',
-        'Servicios': '¿Querés revisar tus gastos fijos este mes?',
+      const stopper = new AbortController();
+      stopperRef.current = stopper;
+      let said = '';
+      let step = 0;
+      const onEvent = (event: ChatEvent): void => {
+        dispatch({ type: 'event', event });
+        if (event.type === 'text') {
+          said += (said !== '' && event.step !== step ? '\n\n' : '') + event.text;
+          step = event.step;
+        }
+        if (event.type === 'done') {
+          if (event.actions.includes('open_receipt_scanner')) setScannerActive(true);
+          if (event.notice) toastAiNotice(event.notice);
+          speakIfEnabled(said || (event.problem?.message ?? ''));
+        }
+        if (event.type === 'failed') speakIfEnabled(event.problem.message);
+        // What it saved is on the screen behind the drawer too.
+        if ((event.type === 'done' || event.type === 'failed') && event.changes.length > 0) {
+          onActionCompletedRef.current?.();
+        }
       };
-      return suggestions[p.category] ?? '¿Querés ver el resumen de gastos del mes?';
-    }
-    if (payload.action === AgentAction.ADD_INCOME) {
-      return '¿Querés ver tu balance total del mes?';
-    }
-    if (payload.action === AgentAction.CREATE_SAVINGS_GOAL) {
-      return '¿Querés ver el progreso de todas tus metas de ahorro?';
-    }
-    if (payload.action === AgentAction.CREDIT_PURCHASE) {
-      return '¿Querés ver el resumen de tus cuotas pendientes?';
-    }
-    if (payload.action === AgentAction.CREATE_INVESTMENT) {
-      return '¿Querés ver el estado de tu portfolio de inversiones?';
-    }
-    return null;
-  }, []);
 
-  const updateSessionPreferences = useCallback((payload: AgentPayload) => {
-    const prefs = sessionPrefsRef.current;
-
-    if ('category' in payload && typeof payload.category === 'string') {
-      prefs.lastUsedCategories = [
-        payload.category,
-        ...prefs.lastUsedCategories.filter(c => c !== payload.category),
-      ].slice(0, 3);
-    }
-
-    if ('description' in payload && typeof payload.description === 'string') {
-      prefs.frequentDescriptions = [
-        payload.description,
-        ...prefs.frequentDescriptions.filter(d => d !== payload.description),
-      ].slice(0, 5);
-    }
-  }, []);
-
-  const sendTranscription = useCallback(async (text: string) => {
-    addMessage('user', text);
-    setStatus('classifying');
-
-    // Check for multi-step intent (e.g., "agregar 3 gastos")
-    const multiStepMatch = text.match(/(?:agregar|cargar|registrar)\s+(\d+)\s+(?:gastos?|ingresos?|transacciones?)/i);
-    if (multiStepMatch) {
-      const count = parseInt(multiStepMatch[1], 10);
-      if (count > 1 && count <= 10) {
-        setPendingSequenceCount(count);
-      }
-    }
-
-    // Build recent conversation history for multi-turn context
-    const recentHistory: ConversationMessage[] = messages
-      .slice(-10)
-      .map(m => {
-        if (m.role === 'assistant' && m.payload) {
-          const actionContext =
-            m.payload.action === AgentAction.CLARIFICATION
-              ? `[Acción en curso: ${(m.payload as AgentClarificationPayload).originalAction}]`
-              : `[Acción realizada: ${m.payload.action}]`;
-          return { role: m.role, content: `${actionContext} ${m.content}` };
+      void client.send(text, stopper.signal, onEvent).then((outcome) => {
+        busyRef.current = false;
+        if (stopperRef.current === stopper) stopperRef.current = null;
+        if (outcome.ok || stopper.signal.aborted) return;
+        if (outcome.error.kind === 'broke') {
+          dispatch({ type: 'broke' });
+          return;
         }
-        return { role: m.role, content: m.content };
+        dispatch({ type: 'refused', problem: outcome.error.problem });
+        speakIfEnabled(outcome.error.problem.message);
       });
+    },
+    [client, speakIfEnabled],
+  );
 
-    try {
-      // Step 1: Classify intent (with conversation history)
-      const classification = await classifyIntent(text, recentHistory);
-      setStatus('executing');
-
-      // Step 2: Execute strategy (with conversation history)
-      const result = await executeStrategy(classification.action, text, recentHistory);
-
-      // Step 3: Handle result based on action type
-      if (result.payload.action === AgentAction.CLARIFICATION) {
-        const clarification = result.payload as AgentClarificationPayload;
-        let clarificationMessage = clarification.question;
-        if (clarification.partialData) {
-          const parts: string[] = [];
-          if (clarification.partialData.amount !== undefined) {
-            parts.push(`monto: $${clarification.partialData.amount.toLocaleString('es-AR')}`);
-          }
-          if (clarification.partialData.category !== undefined) {
-            parts.push(`categoría: ${clarification.partialData.category}`);
-          }
-          if (clarification.partialData.transactionType !== undefined) {
-            parts.push(clarification.partialData.transactionType === 'income' ? 'tipo: ingreso' : 'tipo: gasto');
-          }
-          if (parts.length > 0) {
-            clarificationMessage = `Entiendo que querés registrar un ${parts.join(', ')}. ${clarification.question}`;
-          }
+  const undoAnswer = useCallback(
+    (answerId: string) => {
+      dispatch({ type: 'undo_asked', answerId });
+      void client.undo(answerId).then((undone) => {
+        if (undone.ok) {
+          dispatch({ type: 'undo_done', answerId, note: undone.value.message });
+          if (undone.value.reverted > 0) onActionCompletedRef.current?.();
+          return;
         }
-        addMessage('assistant', clarificationMessage);
-        speakIfEnabled(clarificationMessage);
-        setStatus('idle');
-      } else if (result.payload.action === AgentAction.SCAN_RECEIPT) {
-        // Scan receipt - activate scanner UI
-        addMessage('assistant', 'Abriendo el scanner de tickets...');
-        speakIfEnabled('Abriendo el scanner de tickets');
-        setScannerActive(true);
-        setStatus('scanning');
-      } else if (DB_ACTIONS.has(classification.action)) {
-        // Needs confirmation
-        setPendingPayload(result.payload);
-        addMessage('assistant', result.message, result.payload);
-        setStatus('confirming');
-        speakIfEnabled(result.message + '. ¿Querés confirmar?');
-      } else if (DISPLAY_ACTIONS.has(classification.action)) {
-        // Display-only (dollar rate, market query, general question, data query)
-        addMessage('assistant', result.message, result.payload);
-        setStatus('done');
+        const { problem, undone: isUndone } = undone.error;
+        dispatch({ type: 'undo_failed', answerId, note: problem.message, undone: isUndone });
+        // An undo that could not finish reverted some of it.
+        if (problem.code === 'incomplete') onActionCompletedRef.current?.();
+      });
+    },
+    [client],
+  );
 
-        if (classification.action === 'general_question' || classification.action === 'market_query' || classification.action === 'data_query') {
-          speakIfEnabled((result.payload as { answer: string }).answer);
-        } else {
-          speakIfEnabled(result.message);
-        }
-      } else {
-        // Fallback for any other action
-        addMessage('assistant', result.message, result.payload);
-        setStatus('done');
-        speakIfEnabled(result.message);
-      }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Ocurrió un error procesando tu solicitud';
-      addMessage('assistant', errorMessage);
-      setStatus('error');
-    }
-  }, [addMessage, speakIfEnabled, messages]);
-
-  const confirmAction = useCallback(async () => {
-    if (!pendingPayload || !user) return;
-
-    try {
-      setStatus('executing');
-      const savedPayload = pendingPayload;
-
-      switch (pendingPayload.action) {
-        case AgentAction.ADD_EXPENSE:
-        case AgentAction.ADD_INCOME: {
-          const p = pendingPayload as AddTransactionPayload;
-          // A foreign currency is converted at the movement date (same path as the forms);
-          // a failed rate lookup throws, so nothing is saved without a rate.
-          const payloadCurrency = p.currency?.toUpperCase();
-          const money =
-            payloadCurrency && payloadCurrency !== baseCurrency && isSupportedCurrency(payloadCurrency)
-              ? await resolveMoney({
-                  currency: payloadCurrency,
-                  originalAmount: p.amount,
-                  base: baseCurrency,
-                  date: p.date,
-                  rateType,
-                })
-              : null;
-          const transaction: OmitNew<Transaction, 'id' | 'created_at' | 'updated_at'> = {
-            user_id: user.id,
-            type: p.type,
-            amount: money ? money.amount : p.amount,
-            ...(money && {
-              currency: money.currency,
-              original_amount: money.original_amount,
-              exchange_rate: money.exchange_rate,
-              rate_source: money.rate_source,
-              base_currency: money.base_currency,
-            }),
-            category: p.category,
-            description: p.description,
-            date: p.date,
-            is_recurring: null,
-            installments: null,
-            current_installment: null,
-            paid: null,
-            parent_transaction_id: null,
-            due_date: null,
-            balance_total: null,
-            ticket_id: null,
-          };
-          await api.addTransaction(transaction);
-          updateSessionPreferences(pendingPayload);
-          break;
-        }
-
-        case AgentAction.CREATE_SAVINGS_GOAL: {
-          const p = pendingPayload as CreateSavingsGoalPayload;
-          const plan: OmitNew<ExpensePlan, 'id' | 'deleted_at' | 'created_at' | 'updated_at'> = {
-            user_id: user.id,
-            name: p.name,
-            target_amount: p.targetAmount,
-            current_amount: 0,
-            deadline: p.deadline,
-            category: p.category,
-          };
-          await api.addExpensePlan(plan);
-          break;
-        }
-
-        case AgentAction.CREDIT_PURCHASE: {
-          const { purchase, installments } = buildAgentCreditPurchase(pendingPayload, user.id);
-          await api.createCreditPurchase(purchase, installments);
-          updateSessionPreferences(pendingPayload);
-          break;
-        }
-
-        case AgentAction.CREATE_INVESTMENT: {
-          const p = pendingPayload as CreateInvestmentPayload;
-          const investment: OmitNew<Investment, 'id' | 'created_at' | 'updated_at'> = {
-            user_id: user.id,
-            investment_type: p.investmentType,
-            amount: p.amount,
-            description: p.description,
-            start_date: p.startDate,
-            maturity_date: null,
-            annual_rate: null,
-            estimated_return: 0,
-            is_liquidated: false,
-            liquidation_date: null,
-            actual_return: null,
-            transaction_id: null,
-            currency: undefined,
-            exchange_rate: undefined,
-          };
-          await api.createInvestment(investment);
-          break;
-        }
-
-        case AgentAction.SAVINGS_DEPOSIT: {
-          const p = pendingPayload as SavingsDepositPayload;
-          await api.updateExpensePlan(p.goalId, { current_amount: p.newTotal });
-          break;
-        }
-
-        case AgentAction.DELETE_TRANSACTION: {
-          const p = pendingPayload as DeleteTransactionPayload;
-          await api.deleteTransaction(p.transactionId, user.id);
-          break;
-        }
-      }
-
-      // Fetch contextual post-confirmation message
-      const confirmationMessage = await fetchPostConfirmMessage(savedPayload.action, savedPayload).catch(
-        () => 'Listo, se registró correctamente.',
-      );
-      addMessage('assistant', confirmationMessage);
-      speakIfEnabled(confirmationMessage);
-
-      // Follow-up suggestion after confirmation
-      setTimeout(() => {
-        const suggestion = buildFollowUpSuggestion(savedPayload);
-        if (suggestion) addMessage('assistant', suggestion);
-      }, 800);
-
-      setPendingPayload(null);
-      setPendingImagePreview(null);
-      setStatus('done');
-
-      // Refresh data in page
-      onActionCompletedRef.current?.();
-
-      // Multi-step sequence handling
-      if (pendingSequenceCount > 1) {
-        setPendingSequenceCount(prev => prev - 1);
-        setTimeout(() => {
-          addMessage('assistant', `¿Cuál es el siguiente? (quedan ${pendingSequenceCount - 1})`);
-          speakIfEnabled(`¿Cuál es el siguiente? Quedan ${pendingSequenceCount - 1}`);
-          setStatus('idle');
-        }, 500);
-      } else if (pendingSequenceCount === 1) {
-        setPendingSequenceCount(0);
-      }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Error al confirmar la acción';
-      addMessage('assistant', errorMessage);
-      setStatus('error');
-      setPendingPayload(null);
-      setPendingImagePreview(null);
-    }
-  }, [pendingPayload, user, baseCurrency, rateType, addMessage, speakIfEnabled, updateSessionPreferences, pendingSequenceCount, buildFollowUpSuggestion]);
-
-  const cancelAction = useCallback(() => {
-    setPendingPayload(null);
-    setPendingImagePreview(null);
-    setPendingSequenceCount(0);
-    addMessage('assistant', 'Acción cancelada.');
-    setStatus('idle');
-  }, [addMessage]);
-
-  const selectCreditPurchaseCard = useCallback((cardId: string | null) => {
-    setPendingPayload((current: AgentPayload | null) =>
-      current && current.action === AgentAction.CREDIT_PURCHASE ? { ...current, cardId } : current,
-    );
+  const connectAi = useCallback(() => {
+    setIsOpen(false);
+    openAiSettings(window);
   }, []);
 
-  const onScanComplete = useCallback((data: ScanCompleteData) => {
-    setScannerActive(false);
-
-    addMessage('assistant', `Ticket de ${data.storeName} por $${data.totalAmount.toLocaleString('es-AR')} escaneado. ¿Querés registrarlo como gasto?`);
-    speakIfEnabled(`Ticket de ${data.storeName} por ${data.totalAmount} pesos escaneado. ¿Querés registrarlo como gasto?`);
-
-    // Pre-populate an add_expense payload with ticket data
-    const expensePayload: AddTransactionPayload = {
-      action: AgentAction.ADD_EXPENSE,
-      type: 'expense',
-      amount: data.totalAmount,
-      category: 'Compras',
-      description: data.notes ? `${data.storeName}: ${data.notes}` : `Compra en ${data.storeName}`,
-      date: data.ticketDate,
-    };
-
-    setPendingImagePreview(data.imagePreview);
-    setPendingPayload(expensePayload);
-    setStatus('confirming');
-  }, [addMessage, speakIfEnabled]);
+  const onScanComplete = useCallback(
+    (data: ScanCompleteData) => {
+      setScannerActive(false);
+      // In the base currency of the person, as the old drawer saved a ticket.
+      sendMessage(scannedReceiptMessage(data, baseCurrency));
+    },
+    [sendMessage, baseCurrency],
+  );
 
   const onScanCancel = useCallback(() => {
     setScannerActive(false);
-    addMessage('assistant', 'Scanner cerrado.');
-    setStatus('idle');
-  }, [addMessage]);
-
-  // Same scanner the agent opens for a SCAN_RECEIPT intent; the result is confirmed in the drawer.
-  const openReceiptScanner = useCallback(() => {
-    setIsOpen(true);
-    addMessage('assistant', 'Abriendo el scanner de tickets...');
-    speakIfEnabled('Abriendo el scanner de tickets');
-    setScannerActive(true);
-    setStatus('scanning');
-  }, [addMessage, speakIfEnabled]);
-
-  const toggleDrawer = useCallback(() => {
-    setIsOpen(prev => !prev);
   }, []);
 
-  // Send personalized welcome the first time the drawer opens
-  useEffect(() => {
-    if (isOpen && messages.length === 0 && !welcomeSentRef.current) {
-      welcomeSentRef.current = true;
-      fetchWelcomeMessage().then(msg => {
-        addMessage('assistant', msg);
-      }).catch(() => {
-        addMessage('assistant', '¿En qué te puedo ayudar?');
-      });
-    }
-  }, [isOpen, messages.length, addMessage]);
+  const openReceiptScanner = useCallback(() => {
+    setIsOpen(true);
+    setScannerActive(true);
+  }, []);
+
+  const toggleDrawer = useCallback(() => {
+    setIsOpen((open) => !open);
+  }, []);
 
   const toggleVoice = useCallback(() => {
-    setVoiceEnabled(prev => {
-      if (prev && ttsServiceRef.current) {
-        ttsServiceRef.current.stop();
-      }
-      return !prev;
+    setVoiceEnabled((enabled) => {
+      if (enabled) ttsServiceRef.current?.stop();
+      return !enabled;
     });
   }, []);
 
@@ -522,30 +219,33 @@ export function AgentProvider({ children }: AgentProviderProps) {
     onActionCompletedRef.current = callback;
   }, []);
 
-  const value = useMemo<AgentContextType>(() => ({
-    isOpen,
-    status,
-    messages,
-    pendingPayload,
-    pendingImagePreview,
-    voiceEnabled,
-    isSpeaking,
-    scannerActive,
-    sendTranscription,
-    confirmAction,
-    cancelAction,
-    selectCreditPurchaseCard,
-    toggleDrawer,
-    toggleVoice,
-    setOnActionCompleted,
-    onScanComplete,
-    onScanCancel,
-    openReceiptScanner,
-  }), [
-    isOpen, status, messages, pendingPayload, pendingImagePreview, voiceEnabled, isSpeaking, scannerActive,
-    sendTranscription, confirmAction, cancelAction, selectCreditPurchaseCard, toggleDrawer, toggleVoice,
-    setOnActionCompleted, onScanComplete, onScanCancel, openReceiptScanner,
-  ]);
+  const greeting = greetingOf(user?.user_metadata);
+  const answering = isAnswering(chat);
+
+  const value = useMemo<AgentContextType>(
+    () => ({
+      isOpen,
+      chat,
+      answering,
+      greeting,
+      voiceEnabled,
+      isSpeaking,
+      scannerActive,
+      sendMessage,
+      undoAnswer,
+      connectAi,
+      toggleDrawer,
+      toggleVoice,
+      setOnActionCompleted,
+      onScanComplete,
+      onScanCancel,
+      openReceiptScanner,
+    }),
+    [
+      isOpen, chat, answering, greeting, voiceEnabled, isSpeaking, scannerActive, sendMessage, undoAnswer,
+      connectAi, toggleDrawer, toggleVoice, setOnActionCompleted, onScanComplete, onScanCancel, openReceiptScanner,
+    ],
+  );
 
   return <AgentContext.Provider value={value}>{children}</AgentContext.Provider>;
 }

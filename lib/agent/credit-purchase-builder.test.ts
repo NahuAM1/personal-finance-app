@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildAgentCreditPurchase } from '@/lib/agent/credit-purchase-builder';
-import type { CreditPurchasePayload } from '@/types/agent';
+import type { CreditPurchaseInput } from '@/lib/agent/credit-purchase-builder';
 
-const basePayload: CreditPurchasePayload = {
-  action: 'credit_purchase',
+const basePayload: CreditPurchaseInput = {
   description: 'Heladera',
   category: 'Hogar',
   totalAmount: 1000,
@@ -23,6 +22,18 @@ describe('buildAgentCreditPurchase', () => {
     const { purchase } = buildAgentCreditPurchase(basePayload, 'user-1');
 
     expect(purchase.card_id).toBeNull();
+  });
+
+  it('keeps the day of a purchase made on the 1st, in any time zone of the server', () => {
+    const { installments } = buildAgentCreditPurchase({ ...basePayload, startDate: '2026-03-01' }, 'user-1');
+
+    expect(installments.map(({ due_date }) => due_date)).toEqual(['2026-03-01', '2026-04-01', '2026-05-01']);
+  });
+
+  it('falls on the last day of a shorter month for a purchase made on the 31st', () => {
+    const { installments } = buildAgentCreditPurchase({ ...basePayload, startDate: '2026-01-31' }, 'user-1');
+
+    expect(installments.map(({ due_date }) => due_date)).toEqual(['2026-01-31', '2026-02-28', '2026-03-31']);
   });
 
   it('keeps the purchase data, the rounded monthly amount and the monthly due dates', () => {

@@ -1,15 +1,26 @@
-import type { CreditPurchasePayload } from '@/types/agent';
-import type { CreditInstallment, CreditPurchase, OmitNew } from '@/types/database';
+import { addMonths } from "@/lib/dates/local-time";
+import type { CreditInstallment, CreditPurchase, OmitNew } from "@/types/database";
 
-export type NewCreditPurchase = OmitNew<CreditPurchase, 'id' | 'created_at' | 'updated_at'>;
-export type NewCreditInstallment = OmitNew<CreditInstallment, 'id' | 'credit_purchase_id' | 'created_at' | 'updated_at'>;
+export type NewCreditPurchase = OmitNew<CreditPurchase, "id" | "created_at" | "updated_at">;
+export type NewCreditInstallment = OmitNew<CreditInstallment, "id" | "credit_purchase_id" | "created_at" | "updated_at">;
+
+/** A card purchase in installments, as the agent's add_card_purchase tool reads it. */
+export interface CreditPurchaseInput {
+  description: string;
+  category: string;
+  totalAmount: number;
+  installments: number;
+  /** The day of the purchase in Argentina, as YYYY-MM-DD. */
+  startDate: string;
+  cardId: string | null;
+}
 
 export interface AgentCreditPurchaseRecords {
   purchase: NewCreditPurchase;
   installments: NewCreditInstallment[];
 }
 
-export function buildAgentCreditPurchase(payload: CreditPurchasePayload, userId: string): AgentCreditPurchaseRecords {
+export function buildAgentCreditPurchase(payload: CreditPurchaseInput, userId: string): AgentCreditPurchaseRecords {
   const monthlyAmount = Math.ceil((payload.totalAmount / payload.installments) * 100) / 100;
 
   const purchase: NewCreditPurchase = {
@@ -23,22 +34,16 @@ export function buildAgentCreditPurchase(payload: CreditPurchasePayload, userId:
     start_date: payload.startDate,
   };
 
-  const installments: NewCreditInstallment[] = [];
-  const startDate = new Date(payload.startDate);
-
-  for (let i = 0; i < payload.installments; i++) {
-    const dueDate = new Date(startDate);
-    dueDate.setMonth(dueDate.getMonth() + i);
-
-    installments.push({
-      installment_number: i + 1,
-      due_date: dueDate.toISOString().split('T')[0],
-      amount: monthlyAmount,
-      paid: false,
-      paid_date: null,
-      transaction_id: null,
-    });
-  }
+  // Calendar arithmetic on the day itself: no Date in the zone of the server, which turned a
+  // purchase of the 1st into dues on the 29th.
+  const installments: NewCreditInstallment[] = Array.from({ length: payload.installments }, (_, i) => ({
+    installment_number: i + 1,
+    due_date: addMonths(payload.startDate, i),
+    amount: monthlyAmount,
+    paid: false,
+    paid_date: null,
+    transaction_id: null,
+  }));
 
   return { purchase, installments };
 }

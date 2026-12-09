@@ -2,7 +2,7 @@
 
 import { Calendar, Check, Clock, MoreVertical, Pencil, Wallet } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {

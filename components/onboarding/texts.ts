@@ -1,0 +1,72 @@
+import { APP_NAME } from "@/components/ai-settings/texts";
+
+// What the onboarding says. Spanish of Argentina, as the rest of the app.
+
+export const ONBOARDING_TEXTS = {
+  heading: "Configurá tu cuenta",
+  progress: (step: number, total: number): string => `Paso ${step} de ${total}`,
+  back: "Volver",
+  signOut: "Cerrar sesión",
+  signOutFailed: "No se pudo cerrar sesión. Revisá tu conexión e intentá de nuevo.",
+  continue: "Continuar",
+  loading: "Cargando…",
+  unavailable: "No pudimos cargar tu configuración. Revisá tu conexión y volvé a intentarlo.",
+  retry: "Reintentar",
+  currency: {
+    title: "Tu moneda",
+    intro: "Elegí la moneda en la que ves tus totales y cómo se cotizan los pesos. Podés cambiarlo después en Más.",
+    base: "Moneda base",
+    baseHint:
+      "Todos tus totales, balances y gráficos se muestran en esta moneda. Los movimientos en otras monedas conservan su monto original.",
+    rateType: "Tipo de cotización del dólar",
+    ratePlaceholder: "Tipo de cotización",
+    rateHint: "Se usa para convertir desde y hacia pesos en los movimientos nuevos. No modifica lo que ya registraste.",
+    rateSaved: "Tipo de cotización actualizado",
+    rateFailed: "No se pudo actualizar el tipo de cotización",
+    confirmTitle: (currency: string): string => `¿Cambiar la moneda base a ${currency}?`,
+    confirmBody: (target: string, current: string): string =>
+      `Vamos a reconvertir todo tu historial a ${target} usando la cotización de cada fecha. Los montos originales no se modifican, pero los montos en ${current} se van a recalcular y puede tardar unos minutos. Mientras dure, no vas a poder cargar movimientos.`,
+    cancel: "Cancelar",
+    confirm: "Cambiar moneda base",
+  },
+  cards: {
+    title: "Tus tarjetas de crédito",
+    intro: "Cargá las tarjetas que usás, así podés asignarles tus compras en cuotas. Es opcional: podés agregarlas después.",
+    loading: "Cargando tarjetas…",
+    empty: "Todavía no cargaste tarjetas.",
+    listLabel: "Tus tarjetas",
+    add: "Agregar una tarjeta",
+    addAnother: "Agregar otra tarjeta",
+    formTitle: "Nueva tarjeta",
+    skip: "Saltar",
+  },
+  ai: {
+    title: "Conectá tu IA",
+    intro: `${APP_NAME} usa tu propia cuenta de IA para el asistente, el escaneo de tickets, el dictado de movimientos y las recomendaciones de compra. Tu clave se guarda cifrada.`,
+    required: "Tu plan no incluye la IA de la app: para seguir, conectá una IA con una clave que funcione.",
+    continueHint: "Vas a poder continuar cuando tu clave esté validada.",
+    included: {
+      title: "Tu IA ya está incluida",
+      intro: `No tenés que configurar nada: tu plan incluye la IA de ${APP_NAME}.`,
+      name: `IA de ${APP_NAME}`,
+      badge: "Incluida",
+      meaning: `Su uso lo paga ${APP_NAME}, con un límite por día. Para responderte, el proveedor de esta IA recibe tus mensajes y el contexto necesario.`,
+      useOwn: "Usar mi propia IA",
+      ownNote: "Es opcional. Con tu propia clave usás tu IA sin el límite diario y pagás lo que consuma.",
+      back: `Usar la IA de ${APP_NAME}`,
+    },
+  },
+  ready: {
+    title: "¡Todo listo!",
+    intro: "Esto es lo que configuraste. Podés cambiarlo cuando quieras desde Más.",
+    baseCurrency: "Moneda base",
+    rateType: "Cotización del dólar",
+    cards: "Tarjetas",
+    ai: "IA",
+    cardCount: (count: number): string => (count === 0 ? "Ninguna" : count === 1 ? "1 tarjeta" : `${count} tarjetas`),
+    includedAi: `IA de ${APP_NAME}`,
+    submit: "Empezar a usar la app",
+    pending: "Guardando…",
+    failed: "No pudimos terminar la configuración. Revisá tu conexión y volvé a intentarlo.",
+  },
+} as const;

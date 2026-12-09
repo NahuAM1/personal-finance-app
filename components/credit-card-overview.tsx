@@ -8,7 +8,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { format, isPast, isToday } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import type { Transaction } from '@/types/database';
 import { CheckCircle2, Clock, AlertCircle, CreditCard, Calendar, ChevronDown } from 'lucide-react';
 import { useCurrency } from '@/hooks/use-currency';

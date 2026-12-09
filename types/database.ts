@@ -120,6 +120,145 @@ export interface Database {
           updated_at?: string
         }
       }
+      user_ai_credentials: {
+        Row: {
+          user_id: string
+          provider: string
+          model: string
+          base_url: string | null
+          key_ciphertext: string
+          key_last4: string
+          status: string
+          validated_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          provider: string
+          model: string
+          base_url?: string | null
+          key_ciphertext: string
+          key_last4: string
+          status: string
+          validated_at: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          provider?: string
+          model?: string
+          base_url?: string | null
+          key_ciphertext?: string
+          key_last4?: string
+          status?: string
+          validated_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      ai_usage: {
+        Row: {
+          id: string
+          user_id: string
+          provider: string
+          model: string
+          purpose: string
+          input_tokens: number
+          output_tokens: number
+          cached_input_tokens: number
+          estimated_cost_micros: number | null
+          outcome: string
+          paid_by: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          provider: string
+          model: string
+          purpose: string
+          input_tokens?: number
+          output_tokens?: number
+          cached_input_tokens?: number
+          estimated_cost_micros?: number | null
+          outcome: string
+          paid_by?: string
+          created_at?: string
+        }
+        // Append only: no API role may change a row.
+        Update: {
+          id?: string
+          user_id?: string
+          provider?: string
+          model?: string
+          purpose?: string
+          input_tokens?: number
+          output_tokens?: number
+          cached_input_tokens?: number
+          estimated_cost_micros?: number | null
+          outcome?: string
+          paid_by?: string
+          created_at?: string
+        }
+      }
+      // The conversation of the agent. The server writes it; the person reads it, deletes it
+      // and marks an answer as undone (`undone_at`, only once).
+      messages: {
+        Row: {
+          id: string
+          user_id: string
+          position: number
+          role: "user" | "assistant"
+          parts: Json
+          status: "writing" | "complete" | "interrupted" | "failed"
+          changes: Json
+          undone_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          role: "user" | "assistant"
+          parts: Json
+          status: "writing" | "complete" | "interrupted" | "failed"
+          changes?: Json
+          created_at?: string
+        }
+        Update: {
+          parts?: Json
+          status?: "writing" | "complete" | "interrupted" | "failed"
+          changes?: Json
+          undone_at?: string | null
+        }
+      }
+      user_facts: {
+        Row: {
+          id: string
+          user_id: string
+          kind: "income" | "spending" | "preference" | "other"
+          content: string
+          source: "onboarding" | "conversation"
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          kind: "income" | "spending" | "preference" | "other"
+          content: string
+          source?: "onboarding" | "conversation"
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          kind?: "income" | "spending" | "preference" | "other"
+          content?: string
+          source?: "onboarding" | "conversation"
+        }
+      }
       services: {
         Row: {
           id: string
@@ -738,14 +877,18 @@ export interface Database {
         }
       }
       user_settings: {
-        Row: UserSettings
+        Row: UserSettingsRow
         Insert: {
           user_id: string
           ars_rate_type?: ArsRateType
+          /** Only the server writes it: a person has no grant on the column. */
+          onboarding_completed_at?: string | null
         }
         Update: {
           ars_rate_type?: ArsRateType
           updated_at?: string
+          /** Only the server writes it: a person has no grant on the column. */
+          onboarding_completed_at?: string | null
         }
       }
       exchange_rates: {
@@ -789,6 +932,9 @@ export interface Database {
   }
 }
 
+/** A value of a `jsonb` column. */
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
+
 export type CardNetwork = "visa" | "mastercard" | "amex" | "cabal" | "naranja" | "other"
 
 type MoneyKeys = "currency" | "original_amount" | "exchange_rate" | "rate_source" | "base_currency"
@@ -815,6 +961,11 @@ export interface UserSettings {
   updated_at: string
 }
 
+/** The whole row of `user_settings`: the settings, and when the onboarding was completed (null: pending). */
+export interface UserSettingsRow extends UserSettings {
+  onboarding_completed_at: string | null
+}
+
 export interface ExchangeRate {
   rate_date: string
   currency: string
@@ -831,6 +982,15 @@ export const USER_ROLES = {
 } as const;
 
 export type UserRole = typeof USER_ROLES[keyof typeof USER_ROLES];
+
+/** The values of `ai_usage.purpose`: what a call to a model was for. */
+export type AiUsagePurpose =
+  | "chat"
+  | "key_check"
+  | "eval"
+  | "receipt_scan"
+  | "dictation"
+  | "shopping_recommendations"
 
 export type Transaction = Database["public"]["Tables"]["transactions"]["Row"]
 export type ExpensePlan = Database["public"]["Tables"]["expense_plans"]["Row"]
