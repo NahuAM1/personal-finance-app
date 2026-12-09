@@ -1,5 +1,6 @@
 'use client';
 
+import { addMonths, localDateOf } from '@/lib/dates/local-time';
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
@@ -51,7 +52,7 @@ const initialFormState: NewLoanFormState = {
   interestRate: '0',
   paymentMode: '',
   installmentsCount: '1',
-  startDate: new Date().toISOString().split('T')[0],
+  startDate: localDateOf(new Date()),
   dueDate: '',
 };
 
@@ -124,15 +125,11 @@ export function NewLoanForm({ isPaymentPlanMode, onSubmit }: NewLoanFormProps) {
 
     // Generate payment schedule
     const payments: NewLoanData['payments'] = [];
-    const startDate = new Date(form.startDate);
-
     for (let i = 1; i <= installmentsCount; i++) {
-      const paymentDueDate = new Date(startDate);
-      paymentDueDate.setMonth(paymentDueDate.getMonth() + i);
-
       payments.push({
         payment_number: i,
-        due_date: paymentDueDate.toISOString().split('T')[0],
+        // Calendar arithmetic on the day itself, never in the zone of the browser.
+        due_date: addMonths(form.startDate, i),
         ...buildMoney(roundAmount(paymentPerInstallment)),
         paid: false,
         paid_date: null,

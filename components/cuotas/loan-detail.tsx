@@ -1,9 +1,10 @@
 'use client';
 
+import { localDateOf } from '@/lib/dates/local-time';
 import { useMemo, useState } from 'react';
 import { CheckCircle2, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -78,7 +79,7 @@ export function LoanDetail({
 }: LoanDetailProps) {
   const { baseCurrency, format: formatCurrency } = useCurrency();
   const { loan, nextPayment, isCompleted } = summary;
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateOf(new Date());
   const schedule = useMemo(() => buildLoanSchedule(loan, loanPayments, today), [loan, loanPayments, today]);
 
   const [payingPayment, setPayingPayment] = useState<LoanPayment | null>(null);

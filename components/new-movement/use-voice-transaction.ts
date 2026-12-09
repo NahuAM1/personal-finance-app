@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { replaceTranscriptionPlaceholder } from '@/public/utils/transcriptionUtils';
 import { useToast } from '@/hooks/use-toast';
+import { toastAiNotice, toastAiProblem } from '@/components/ai-settings/ai-toasts';
+import { routeProblemOf, type RouteProblem } from '@/lib/ai/settings/connect-ai';
+
+const UNAVAILABLE = 'El servicio de IA no está disponible en este momento. Probá de nuevo en unos minutos.';
 
 /**
  * Voice entry of the sheet: same request, toasts and error handling as VoiceChat. The microphone
@@ -29,6 +33,8 @@ export function useVoiceTransaction(onResponse: (content: string) => void) {
 
     const send = async () => {
       setProcessing(true);
+      // The sentence that the route wrote for the person, and the code of a refusal of the AI.
+      let problem: RouteProblem = { message: null, code: null };
       try {
         toastRef.current({
           title: 'Procesando',
@@ -40,17 +46,17 @@ export function useVoiceTransaction(onResponse: (content: string) => void) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ message: replaceTranscriptionPlaceholder(transcript) }),
         });
-        if (!response.ok) throw new Error('Error al procesar la solicitud');
+        if (!response.ok) {
+          problem = await routeProblemOf(response);
+          throw new Error('Error al procesar la solicitud');
+        }
         const data = await response.json();
         onResponseRef.current(data.content);
+        // Why their own AI did not understand it, when the app's did.
+        if (typeof data.notice === 'string') toastAiNotice(data.notice);
       } catch (err) {
         console.error('[NewMovementSheet] Error sending the voice note:', err);
-        toastRef.current({
-          title: 'No se pudo procesar la transacción',
-          description:
-            'El servicio de IA no está disponible en este momento. Probá de nuevo en unos minutos.',
-          variant: 'destructive',
-        });
+        toastAiProblem('No se pudo procesar la transacción', problem.message ?? UNAVAILABLE, problem.code);
       } finally {
         sendingRef.current = false;
         setTranscriptDone(false);

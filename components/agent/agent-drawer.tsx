@@ -1,49 +1,38 @@
 'use client';
 
-import { X, Loader2 } from 'lucide-react';
+import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/contexts/auth-context';
 import { useAgentContext } from '@/contexts/agent-context';
+import { USER_ROLES } from '@/types/database';
 import { AgentAvatar } from './agent-avatar';
 import { AgentMicrophone } from './agent-microphone';
 import { AgentMessageList } from './agent-message-list';
 import { AgentTTSToggle } from './agent-tts-toggle';
 import { AgentReceiptScanner } from './agent-receipt-scanner';
-import { ConfirmTransaction } from './confirmation-modals/confirm-transaction';
-import { ConfirmSavingsGoal } from './confirmation-modals/confirm-savings-goal';
-import { ConfirmCreditPurchase } from './confirmation-modals/confirm-credit-purchase';
-import { ConfirmInvestment } from './confirmation-modals/confirm-investment';
-import { ConfirmSavingsDeposit } from './confirmation-modals/confirm-savings-deposit';
-import { ConfirmDeleteTransaction } from './confirmation-modals/confirm-delete-transaction';
-import type {
-  AddTransactionPayload,
-  CreateSavingsGoalPayload,
-  CreditPurchasePayload,
-  CreateInvestmentPayload,
-  SavingsDepositPayload,
-  DeleteTransactionPayload,
-} from '@/types/agent';
 
 export function AgentDrawer() {
   const {
     isOpen,
-    status,
-    messages,
-    pendingPayload,
-    pendingImagePreview,
+    chat,
+    answering,
+    greeting,
     isSpeaking,
     scannerActive,
-    sendTranscription,
-    confirmAction,
-    cancelAction,
-    selectCreditPurchaseCard,
+    sendMessage,
+    undoAnswer,
+    connectAi,
     toggleDrawer,
     onScanComplete,
     onScanCancel,
   } = useAgentContext();
+  // The voice of the answers is read by /api/agent/tts, which is Premium/Admin.
+  const { hasRole } = useAuth();
+  const canSpeak = hasRole([USER_ROLES.PREMIUM, USER_ROLES.ADMIN]);
 
   if (!isOpen) return null;
 
-  const isProcessing = status === 'classifying' || status === 'executing';
+  const status = scannerActive ? 'Escaneando ticket...' : answering ? 'Respondiendo...' : 'Listo para ayudarte';
 
   return (
     <>
@@ -63,20 +52,11 @@ export function AgentDrawer() {
               <AgentAvatar isSpeaking={isSpeaking} size={40} />
               <div className="min-w-0">
                 <h2 className="truncate text-title-sm text-foreground">SmartPocket AI</h2>
-                <p className="truncate text-label text-muted-foreground">
-                  {status === 'idle' && 'Listo para ayudarte'}
-                  {status === 'listening' && 'Escuchando...'}
-                  {status === 'classifying' && 'Analizando...'}
-                  {status === 'executing' && 'Procesando...'}
-                  {status === 'confirming' && 'Esperando confirmación'}
-                  {status === 'scanning' && 'Escaneando ticket...'}
-                  {status === 'done' && 'Completado'}
-                  {status === 'error' && 'Ocurrió un error'}
-                </p>
+                <p className="truncate text-label text-muted-foreground">{status}</p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <AgentTTSToggle />
+              {canSpeak && <AgentTTSToggle />}
               <Button
                 variant="ghost"
                 size="icon"
@@ -92,81 +72,24 @@ export function AgentDrawer() {
           {/* Content - Scanner or Messages */}
           <div className="flex-1 overflow-hidden flex flex-col min-h-0">
             {scannerActive ? (
-              <AgentReceiptScanner
-                onComplete={onScanComplete}
-                onCancel={onScanCancel}
-              />
+              <AgentReceiptScanner onComplete={onScanComplete} onCancel={onScanCancel} />
             ) : (
-              <>
-                <AgentMessageList messages={messages} />
-
-                {/* Loading indicator */}
-                {isProcessing && (
-                  <div className="flex justify-center py-2">
-                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                  </div>
-                )}
-
-                {/* Confirmation Card (overlay at bottom of messages) */}
-                {status === 'confirming' && pendingPayload && (
-                  <div className="px-4 pb-2">
-                    {(pendingPayload.action === 'add_expense' || pendingPayload.action === 'add_income') && (
-                      <ConfirmTransaction
-                        payload={pendingPayload as AddTransactionPayload}
-                        imagePreview={pendingImagePreview}
-                        onConfirm={confirmAction}
-                        onCancel={cancelAction}
-                      />
-                    )}
-                    {pendingPayload.action === 'create_savings_goal' && (
-                      <ConfirmSavingsGoal
-                        payload={pendingPayload as CreateSavingsGoalPayload}
-                        onConfirm={confirmAction}
-                        onCancel={cancelAction}
-                      />
-                    )}
-                    {pendingPayload.action === 'credit_purchase' && (
-                      <ConfirmCreditPurchase
-                        payload={pendingPayload as CreditPurchasePayload}
-                        onCardChange={selectCreditPurchaseCard}
-                        onConfirm={confirmAction}
-                        onCancel={cancelAction}
-                      />
-                    )}
-                    {pendingPayload.action === 'create_investment' && (
-                      <ConfirmInvestment
-                        payload={pendingPayload as CreateInvestmentPayload}
-                        onConfirm={confirmAction}
-                        onCancel={cancelAction}
-                      />
-                    )}
-                    {pendingPayload.action === 'savings_deposit' && (
-                      <ConfirmSavingsDeposit
-                        payload={pendingPayload as SavingsDepositPayload}
-                        onConfirm={confirmAction}
-                        onCancel={cancelAction}
-                      />
-                    )}
-                    {pendingPayload.action === 'delete_transaction' && (
-                      <ConfirmDeleteTransaction
-                        payload={pendingPayload as DeleteTransactionPayload}
-                        onConfirm={confirmAction}
-                        onCancel={cancelAction}
-                      />
-                    )}
-                  </div>
-                )}
-              </>
+              <AgentMessageList
+                items={chat.items}
+                history={chat.history}
+                answering={answering}
+                greeting={greeting}
+                onUndo={undoAnswer}
+                onSend={sendMessage}
+                onConnectAi={connectAi}
+              />
             )}
           </div>
 
           {/* Footer - Microphone (hidden during scanning) */}
           {!scannerActive && (
             <div className="border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-              <AgentMicrophone
-                onTranscription={sendTranscription}
-                disabled={isProcessing || status === 'confirming'}
-              />
+              <AgentMicrophone onTranscription={sendMessage} disabled={answering} />
             </div>
           )}
         </div>

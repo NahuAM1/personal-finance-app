@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import type { Transaction } from '@/types/database';
 import { CheckCircle2, Calendar, CreditCard, Info } from 'lucide-react';
 import { useCurrency } from '@/hooks/use-currency';

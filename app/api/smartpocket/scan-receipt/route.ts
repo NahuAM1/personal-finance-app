@@ -1,13 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { roleFromAppMetadata } from "@/lib/ai/app-ai";
+import { featureDepsOf } from "@/lib/ai/features/feature-deps";
+import { standInNotice } from "@/lib/ai/features/notices";
+import { photoExtensionOf, readReceiptPhoto, scanReceipt } from "@/lib/ai/features/receipt-scan";
+import { photoProblemReply, replyTo } from "@/lib/ai/features/replies";
+import type { FeatureReply } from "@/lib/ai/features/replies";
+import { createSupabaseAdminClient } from "@/lib/supabase-admin";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import { USER_ROLES, type UserRole } from "@/types/database";
-import { scanReceiptPrompt } from "@/public/promts/scan-receipt";
-import { AiTask, runAiTask } from "@/lib/ai/gateway";
-import { aiErrorResponse } from "@/lib/ai/http";
 
 export const maxDuration = 60;
 
-export async function POST(request: NextRequest) {
+const NOT_READ = "No pudimos leer el ticket. Probá con una foto más clara.";
+
+function replied({ status, ...body }: FeatureReply): NextResponse {
+  return NextResponse.json(body, { status });
+}
+
+/** Only what identifies it: the details of a database error can hold the receipt. */
+function logFailure(operation: string, code: string | null): void {
+  console.error("Receipt scan: the database did not do it", { operation, code });
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
   const supabase = createSupabaseServerClient();
   const {
     data: { user },
@@ -17,152 +32,75 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const authorizedRoles: UserRole[] = [USER_ROLES.PREMIUM, USER_ROLES.ADMIN];
-  const userRole = user.app_metadata?.role;
-
-  if (!authorizedRoles.includes(userRole)) {
-    return NextResponse.json(
-      { error: "Forbidden: Premium required" },
-      { status: 403 },
-    );
-  }
-
   try {
     const formData = await request.formData();
-    const imageFile = formData.get("image") as File | null;
+    const photo = await readReceiptPhoto(formData.get("image"));
+    if (!photo.ok) return replied(photoProblemReply(photo.error));
 
-    if (!imageFile) {
-      return NextResponse.json({ error: "No image provided" }, { status: 400 });
-    }
-
-    const bytes = await imageFile.arrayBuffer();
-    const base64Image = Buffer.from(bytes).toString("base64");
-    const mimeType = imageFile.type || "image/jpeg";
-
-    // Upload image to Supabase Storage
+    // Who may use an AI, and which, is the person's AI to say: see lib/ai/person-ai.ts.
     const ticketId = crypto.randomUUID();
-    const ext = imageFile.name.split(".").pop() || "jpg";
-    const storagePath = `${user.id}/${ticketId}.${ext}`;
+    const deps = featureDepsOf(createSupabaseAdminClient(), {
+      userId: user.id,
+      role: roleFromAppMetadata(user.app_metadata),
+    });
+    const scanned = await scanReceipt(deps, {
+      useId: ticketId,
+      photo: photo.value,
+      now: new Date(),
+      signal: request.signal,
+    });
+    if (!scanned.ok) return replied(replyTo(scanned.error, NOT_READ));
+    const receipt = scanned.value.value;
 
+    const { bytes, mediaType } = photo.value;
+    const storagePath = `${user.id}/${ticketId}.${photoExtensionOf(mediaType)}`;
     const { error: uploadError } = await supabase.storage
       .from("receipts")
-      .upload(storagePath, Buffer.from(bytes), {
-        contentType: mimeType,
-        upsert: true,
-      });
+      .upload(storagePath, bytes, { contentType: mediaType, upsert: true });
 
     if (uploadError) {
-      console.error("Storage upload error:", uploadError);
-      return NextResponse.json(
-        { error: "Failed to upload image" },
-        { status: 500 },
-      );
+      logFailure("upload the photo", uploadError.name);
+      return NextResponse.json({ error: "Failed to upload image" }, { status: 500 });
     }
 
-    // Call Gemini for OCR
-    const rawContent: string = await runAiTask(AiTask.SCAN_RECEIPT, {
-      contents: [
-        {
-          inlineData: {
-            data: base64Image,
-            mimeType,
-          },
-        },
-        scanReceiptPrompt,
-      ],
-    });
-
-    // Parse the JSON response
-    const jsonMatch =
-      rawContent.match(/```json([\s\S]*?)```/) ||
-      rawContent.match(/```([\s\S]*?)```/) ||
-      rawContent.match(/\{[\s\S]*\}/);
-
-    const cleanJson = jsonMatch
-      ? jsonMatch[1]?.trim() || jsonMatch[0].trim()
-      : rawContent;
-
-    let parsed: {
-      store_name: string;
-      ticket_date: string;
-      items: {
-        product_name: string;
-        quantity: number;
-        unit_price: number;
-        total_price: number;
-        category: string;
-      }[];
-      total: number;
-      summary: string;
-    };
-
-    try {
-      parsed = JSON.parse(cleanJson);
-    } catch {
-      console.error("Failed to parse OCR response:", rawContent);
-      // Clean up uploaded image on parse failure
-      await supabase.storage.from("receipts").remove([storagePath]);
-      return NextResponse.json(
-        { error: "Failed to parse ticket data from AI response" },
-        { status: 500 },
-      );
-    }
-
-    // Create ticket record
     const { data: ticket, error: ticketError } = await supabase
       .from("tickets")
       .insert([
         {
           id: ticketId,
           user_id: user.id,
-          store_name: parsed.store_name,
-          total_amount: parsed.total,
-          ticket_date: parsed.ticket_date,
+          store_name: receipt.store_name,
+          total_amount: receipt.total,
+          ticket_date: receipt.ticket_date,
           image_path: storagePath,
-          notes: parsed.summary || null,
+          notes: receipt.summary || null,
         },
       ])
       .select()
       .single();
 
     if (ticketError) {
+      logFailure("create the ticket", ticketError.code);
       await supabase.storage.from("receipts").remove([storagePath]);
-      throw ticketError;
+      return NextResponse.json({ error: "Error processing receipt" }, { status: 500 });
     }
 
-    // Create ticket items
-    const items = parsed.items.map((item) => ({
-      ticket_id: ticketId,
-      product_name: item.product_name,
-      quantity: item.quantity || 1,
-      unit_price: item.unit_price,
-      total_price: item.total_price,
-      category: item.category || "Otros",
-    }));
-
+    const items = receipt.items.map((item) => ({ ticket_id: ticketId, ...item }));
     const { data: ticketItems, error: itemsError } = await supabase
       .from("ticket_items")
       .insert(items)
       .select();
 
-    if (itemsError) {
-      console.error("Error creating ticket items:", itemsError);
-    }
+    if (itemsError) logFailure("create the ticket items", itemsError.code);
 
+    const notice = standInNotice(scanned.value.ownKeyFailure);
     return NextResponse.json({
       ticket,
       items: ticketItems || [],
+      ...(notice === null ? {} : { notice }),
     });
   } catch (error) {
-    console.error("Error scanning receipt:", error);
-    const aiResponse: NextResponse | null =
-      error instanceof Error ? aiErrorResponse(error) : null;
-    if (aiResponse !== null) {
-      return aiResponse;
-    }
-    return NextResponse.json(
-      { error: "Error processing receipt" },
-      { status: 500 },
-    );
+    console.error("Error scanning receipt", { name: error instanceof Error ? error.name : null });
+    return NextResponse.json({ error: "Error processing receipt" }, { status: 500 });
   }
 }

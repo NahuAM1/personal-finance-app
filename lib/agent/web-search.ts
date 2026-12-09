@@ -2,6 +2,13 @@
 // Uses Tavily API (https://tavily.com) — purpose-built for AI agents.
 // Falls back to Wikipedia API (free, no key needed) for definitions/concepts.
 // Returns empty array if all sources fail — agent continues without web context.
+// The tool of the new agent uses searchWebOrFail: there a failed search is a failure. Tavily is
+// paid with the app's key, so the agent's searches are capped per step (lib/agent/turn/chat-turn)
+// and counted per person and day (web_search of lib/attempt-limits, lib/agent/chat/agent-deps).
+
+import { z } from 'zod';
+import { err, ok } from '@/lib/result';
+import type { Result } from '@/lib/result';
 
 export interface SearchResult {
   title: string;
@@ -35,10 +42,46 @@ export async function searchWeb(query: string): Promise<SearchResult[]> {
   return [];
 }
 
+export interface SearchFailure {
+  code: 'unavailable';
+}
+
+/**
+ * The same sources, for the agent's tool: what a source found, nothing found when one
+ * answered without results, or a failure when none answered. Every request stops when
+ * `signal` aborts, and once it aborted no other source is asked.
+ */
+export async function searchWebOrFail(
+  query: string,
+  signal: AbortSignal,
+): Promise<Result<SearchResult[], SearchFailure>> {
+  const sources = process.env.TAVILY_API_KEY ? [searchTavily, searchWikipedia] : [searchWikipedia];
+  let answered = false;
+  for (const source of sources) {
+    if (signal.aborted) break;
+    try {
+      const results = await source(query, signal);
+      if (results.length > 0) return ok(results);
+      answered = true;
+    } catch {
+      // The next source, if there is time.
+    }
+  }
+  return answered ? ok([]) : err({ code: 'unavailable' });
+}
+
 // --- Tavily API ---
 
-async function searchTavily(query: string): Promise<SearchResult[]> {
+const tavilySchema = z.object({
+  results: z
+    .array(z.object({ title: z.string().catch(''), content: z.string().catch(''), url: z.string().catch('') }))
+    .catch([]),
+});
+
+/** It throws when Tavily does not answer. */
+async function searchTavily(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
   const response = await fetch('https://api.tavily.com/search', {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -50,29 +93,26 @@ async function searchTavily(query: string): Promise<SearchResult[]> {
     }),
   });
 
-  if (!response.ok) return [];
+  if (!response.ok) throw new Error(`Tavily answered ${response.status}`);
 
-  const data = await response.json() as { results?: Array<Record<string, unknown>> };
-  return (data.results ?? []).map((r: Record<string, unknown>) => ({
-    title: typeof r.title === 'string' ? r.title : '',
-    content: typeof r.content === 'string' ? r.content : '',
-    url: typeof r.url === 'string' ? r.url : '',
-  }));
+  return tavilySchema.parse(await response.json()).results;
 }
 
 // --- Wikipedia API (free fallback) ---
 
-async function searchWikipedia(query: string): Promise<SearchResult[]> {
+const wikipediaSchema = z.tuple([z.string(), z.array(z.string()), z.array(z.string()), z.array(z.string())]);
+
+/** It throws when Wikipedia does not answer. */
+async function searchWikipedia(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
   // Wikipedia's opensearch API returns [query, [titles], [descriptions], [urls]]
   const response = await fetch(
     `https://es.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(query)}&limit=5&namespace=0&format=json`,
-    { headers: { 'User-Agent': 'PersonalWallet/1.0' } },
+    { headers: { 'User-Agent': 'PersonalWallet/1.0' }, signal },
   );
 
-  if (!response.ok) return [];
+  if (!response.ok) throw new Error(`Wikipedia answered ${response.status}`);
 
-  const data = await response.json() as [string, string[], string[], string[]];
-  const [, titles, descriptions, urls] = data;
+  const [, titles, descriptions, urls] = wikipediaSchema.parse(await response.json());
 
   if (!titles || titles.length === 0) return [];
 

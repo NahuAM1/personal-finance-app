@@ -1,5 +1,6 @@
 'use client';
 
+import { localDateOf } from '@/lib/dates/local-time';
 import { useState, type MouseEvent } from 'react';
 import {
   AlertDialog,
@@ -40,7 +41,7 @@ const EMPTY_RATE: RateInputValue = { rate: '', rateSource: 'auto' };
 export function PayInstallmentDialog({ target, onClose, onPay }: PayInstallmentDialogProps) {
   const { baseCurrency, format: formatCurrency } = useCurrency();
   const [payRate, setPayRate] = useState<RateInputValue>(EMPTY_RATE);
-  const today = new Date().toISOString().split('T')[0];
+  const today = localDateOf(new Date());
 
   const close = (): void => {
     setPayRate(EMPTY_RATE);

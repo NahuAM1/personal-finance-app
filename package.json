@@ -2,14 +2,28 @@
   "name": "personal-finance-app",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "vitest run"
+    "test": "vitest run --project unit",
+    "test:db": "vitest run --project db",
+    "test:components": "vitest run --project components",
+    "eval": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/run-eval.ts",
+    "db:start": "node scripts/supabase-cli.mjs start",
+    "db:stop": "node scripts/supabase-cli.mjs stop",
+    "db:reset": "node scripts/supabase-cli.mjs db reset"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.107",
+    "@ai-sdk/deepseek": "3.0.89",
+    "@ai-sdk/google": "4.0.125",
+    "@ai-sdk/openai": "4.0.122",
+    "@ai-sdk/openai-compatible": "3.0.94",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@google/genai": "^1.43.0",
@@ -31,6 +45,7 @@
     "@supabase/auth-helpers-react": "^0.5.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.38.4",
+    "ai": "7.0.181",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.0.0",
     "date-fns": "^4.1.0",
@@ -39,14 +54,15 @@
     "lucide-react": "^0.294.0",
     "next": "^14.2.31",
     "next-themes": "^0.4.6",
-    "openai": "^5.11.0",
     "react": "^18",
     "react-dom": "^18",
     "recharts": "^2.8.0",
+    "server-only": "0.0.1",
     "sonner": "^2.0.6",
     "tailwind-merge": "^2.0.0",
     "tailwindcss-animate": "^1.0.7",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^20",
@@ -56,7 +72,9 @@
     "eslint": "^8",
     "eslint-config-next": "14.0.4",
     "postcss": "^8",
+    "postgres": "4.2.0",
     "serwist": "^9.6.0",
+    "supabase": "3.3.0",
     "tailwindcss": "^3.4.17",
     "typescript": "^5",
     "vitest": "^4.1.11"

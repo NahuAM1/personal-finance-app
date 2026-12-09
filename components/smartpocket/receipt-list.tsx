@@ -17,7 +17,7 @@ import {
 import { Receipt, Trash2, Store, Calendar } from 'lucide-react';
 import type { Ticket } from '@/types/database';
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 
 interface ReceiptListProps {
   tickets: Ticket[];

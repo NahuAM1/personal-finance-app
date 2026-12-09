@@ -1,5 +1,5 @@
 import { format, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 
 /**
  * Trip status derived from its dates (trips.is_active is never set, so it is not used).

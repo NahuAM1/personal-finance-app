@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import type { MoneyFields } from '@/lib/currency/money';
 import { formatRateInput, type MoneyInputState } from '@/lib/currency/money-input';
 import type { OmitNew, Transaction } from '@/types/database';
