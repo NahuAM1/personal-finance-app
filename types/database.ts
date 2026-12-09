@@ -877,14 +877,18 @@ export interface Database {
         }
       }
       user_settings: {
-        Row: UserSettings
+        Row: UserSettingsRow
         Insert: {
           user_id: string
           ars_rate_type?: ArsRateType
+          /** Only the server writes it: a person has no grant on the column. */
+          onboarding_completed_at?: string | null
         }
         Update: {
           ars_rate_type?: ArsRateType
           updated_at?: string
+          /** Only the server writes it: a person has no grant on the column. */
+          onboarding_completed_at?: string | null
         }
       }
       exchange_rates: {
@@ -955,6 +959,11 @@ export interface UserSettings {
   reconversion_error: string | null
   created_at: string
   updated_at: string
+}
+
+/** The whole row of `user_settings`: the settings, and when the onboarding was completed (null: pending). */
+export interface UserSettingsRow extends UserSettings {
+  onboarding_completed_at: string | null
 }
 
 export interface ExchangeRate {
