@@ -1,5 +1,6 @@
 'use client';
 
+import { localDateOf } from '@/lib/dates/local-time';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
@@ -313,7 +314,7 @@ function FinanceAppContent() {
     if (!user) return;
 
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateOf(new Date());
       await api.payCreditInstallment(installmentId, user.id, today, money);
 
       toast({
@@ -336,7 +337,7 @@ function FinanceAppContent() {
     if (!user || installmentIds.length === 0) return;
 
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateOf(new Date());
       const paid = await api.payCreditInstallments(installmentIds, user.id, today);
 
       toast({
@@ -386,7 +387,7 @@ function FinanceAppContent() {
     if (!user) return;
 
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateOf(new Date());
       await api.liquidateInvestment(investmentId, user.id, today, actualReturn);
 
       toast({
@@ -409,7 +410,7 @@ function FinanceAppContent() {
     if (!user) return;
 
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateOf(new Date());
       const result = await api.partialSellCurrency(investmentId, user.id, unitsSold, sellExchangeRate, today);
 
       toast({
@@ -586,7 +587,7 @@ function FinanceAppContent() {
     try {
       let amountInPlanCurrency = amount;
       if (depositCurrency && depositCurrency !== plan.currency) {
-        const today = new Date().toISOString().split('T')[0];
+        const today = localDateOf(new Date());
         const rate = await resolveRate(depositCurrency, plan.currency, today, rateType);
         amountInPlanCurrency = roundAmount(amount * rate);
       }
@@ -665,7 +666,7 @@ function FinanceAppContent() {
     if (!user) return;
 
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateOf(new Date());
       await api.payLoanPayment(paymentId, user.id, today, money);
 
       toast({

@@ -125,6 +125,7 @@ describe("dictating a movement", () => {
     ["of the other kind", { ...DINNER, category: "Salario" }, "Otros"],
     ["that the app does not have", { ...DINNER, category: "Cenas" }, "Otros"],
     ["of its kind", { ...DINNER, type: "income", category: "Salario" }, "Salario"],
+    ["without its accents", { ...DINNER, category: "tecnologia" }, "Tecnología"],
   ])("keeps a category of the app when the model writes one %s", async (_, written, category) => {
     api.reply(CREDENTIALS, 200, [credential()]);
     const dictated = await say("free", scriptedLlm(callsTool(DICTATION_TOOL.name, written)));

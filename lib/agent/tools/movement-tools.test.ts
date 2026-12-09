@@ -4,7 +4,7 @@ import type { JsonObject, JsonValue } from "@/lib/ai/chat-message";
 import type { ToolSession } from "@/lib/ai/agent-tool";
 import { ChangeLog } from "./change-log";
 import { InMemoryFinance } from "./in-memory-finance";
-import { APP_TIME_ZONE } from "./local-time";
+import { APP_TIME_ZONE } from "@/lib/dates/local-time";
 import type { RateSource } from "./money";
 import { createMovementTools } from "./movement-tools";
 

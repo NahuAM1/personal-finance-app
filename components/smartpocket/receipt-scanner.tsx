@@ -14,7 +14,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { addTransaction } from '@/lib/database-api';
 import { expenseCategories } from '@/public/constants';
 import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import Image from 'next/image';
 
 interface ScannedTicket {

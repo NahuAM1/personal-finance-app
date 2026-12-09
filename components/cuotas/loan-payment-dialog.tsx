@@ -1,5 +1,6 @@
 'use client';
 
+import { localDateOf } from '@/lib/dates/local-time';
 import { useState } from 'react';
 import {
   AlertDialog,
@@ -65,7 +66,7 @@ export function LoanPaymentDialog({ loan, payment, onClose, onPay }: LoanPayment
             currency={payment.currency}
             value={payRate}
             onChange={setPayRate}
-            date={new Date().toISOString().split('T')[0]}
+            date={localDateOf(new Date())}
             amount={payment.original_amount}
             idPrefix='pay-loan'
           />

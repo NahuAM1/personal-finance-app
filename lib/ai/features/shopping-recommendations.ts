@@ -17,7 +17,7 @@ import { fallbackNotice, standInNotice } from "./notices";
 export const MAX_PRODUCTS_FOR_MODEL = 40;
 /** Of a name, what the model reads. */
 const MAX_NAME_LENGTH = 120;
-/** What the gateway gave it, within the 60 s of its route. */
+/** What the old Gemini gateway gave it, within the 60 s of its route. */
 const TIME_BUDGET_MS = 40_000;
 const FREQUENCY = "Mensual";
 

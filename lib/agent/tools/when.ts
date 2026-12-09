@@ -2,7 +2,7 @@ import { z } from "zod";
 import { err, ok } from "@/lib/result";
 import type { Result } from "@/lib/result";
 import type { ToolError } from "@/lib/ai/agent-tool";
-import { addDays, daysBetween, isLocalDate, localDateTimeOf } from "./local-time";
+import { addDays, daysBetween, isLocalDate, localDateTimeOf } from "@/lib/dates/local-time";
 
 // The days that the model names, as AUREN's src/modules/tracking/when.ts reads them: words of
 // the person's calendar, never of UTC.

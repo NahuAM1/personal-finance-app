@@ -27,7 +27,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { format, isPast, isToday, addMonths, parseISO, getMonth, getYear } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import {
   CheckCircle2,
   Clock,

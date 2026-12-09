@@ -13,7 +13,7 @@ import {
 import { MOVEMENT_TYPES } from "./finance-ports";
 import type { FinanceStore, Installment } from "./finance-ports";
 import { periodShape, resolvePeriod } from "./when";
-import { unavailable } from "./tool-parts";
+import { filterCategoryOf, unavailable } from "./tool-parts";
 
 // What the agent reads of the person's money. Every total comes from the store: the model
 // never adds up.
@@ -51,7 +51,7 @@ export function createQueryTools(finance: FinanceStore): AgentTool[] {
       async handle({ from, to, type, category, text, limit }, { userId }) {
         const period = resolvePeriod(from, to);
         if (!period.ok) return period;
-        const query = { ...period.value, type, category, text };
+        const query = { ...period.value, type, category: filterCategoryOf(category), text };
         const [settings, movements, totals] = await Promise.all([
           finance.settings(userId),
           finance.movements(userId, { ...query, limit: limit ?? DEFAULT_LISTED }),
@@ -75,7 +75,7 @@ export function createQueryTools(finance: FinanceStore): AgentTool[] {
       async handle({ from, to, type, category, text }, { userId }) {
         const period = resolvePeriod(from, to);
         if (!period.ok) return period;
-        const totals = await finance.totals(userId, { ...period.value, type, category, text });
+        const totals = await finance.totals(userId, { ...period.value, type, category: filterCategoryOf(category), text });
         if (!totals.ok) return unavailable();
         return ok({ totals: describeTotals(totals.value) });
       },

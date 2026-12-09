@@ -1,3 +1,4 @@
+import { localDateOf } from "@/lib/dates/local-time"
 import { supabase } from "@/lib/supabase"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { addMonths, format } from "date-fns"
@@ -180,7 +181,7 @@ export async function addMultipleTransactions(transactions: OmitNew<Transaction,
 export async function markInstallmentAsPaid(installmentId: string) {
   const { data, error } = await supabase
     .from("transactions")
-    .update({ paid: true, date: new Date().toISOString().split('T')[0] })
+    .update({ paid: true, date: localDateOf(new Date()) })
     .eq("id", installmentId)
     .select()
     .single()

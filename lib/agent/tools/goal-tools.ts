@@ -6,7 +6,7 @@ import type { ChangeLog } from "./change-log";
 import { describeGoal, describeInvestment } from "./describe";
 import { INVESTMENT_TYPES } from "./finance-ports";
 import type { FinanceStore } from "./finance-ports";
-import { addDays, daysBetween, isLocalDate } from "./local-time";
+import { addDays, daysBetween, isLocalDate } from "@/lib/dates/local-time";
 import { amountSchema, currencySchema, moneyOf } from "./money";
 import type { RateSource } from "./money";
 import { categoryOf, categorySchema, notFound, recordIdSchema, unavailable, wrongCategory } from "./tool-parts";

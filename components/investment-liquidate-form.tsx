@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { format, differenceInDays } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import type { Investment } from '@/types/database';
 import { TrendingUp, Calendar, DollarSign, Percent } from 'lucide-react';
 import { AmountWithCurrencyInput } from '@/components/currency/amount-with-currency-input';

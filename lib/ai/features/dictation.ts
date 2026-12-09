@@ -3,8 +3,9 @@ import { z } from "zod";
 import { err, ok } from "@/lib/result";
 import type { Result } from "@/lib/result";
 import { expenseCategories, formatCategories, incomeCategories } from "@/public/constants";
-import { transcriptionPrompt } from "@/public/promts/transcriptions";
+import { transcriptionPrompt } from "./transcription-prompt";
 import { dataBlock } from "../data-block";
+import { matchCategory } from "./category-match";
 import { runFeature } from "./feature-ai";
 import type { FeatureCall, FeatureDeps, FeatureDone, FeatureFailure, FeatureTool } from "./feature-ai";
 
@@ -16,7 +17,7 @@ import type { FeatureCall, FeatureDeps, FeatureDone, FeatureFailure, FeatureTool
 export const MAX_TRANSCRIPTION_LENGTH = 2_000;
 /** Of the whole message, with the prompt that the browser still wraps it in. */
 const MAX_MESSAGE_LENGTH = 20_000;
-/** What the gateway gave it, within the 60 s of its route. */
+/** What the old Gemini gateway gave it, within the 60 s of its route. */
 const TIME_BUDGET_MS = 25_000;
 const OTHER_CATEGORY = "Otros";
 
@@ -42,7 +43,7 @@ function unwrapped(message: string): string {
 }
 
 /**
- * What the person said. The browser sends it inside the prompt of the old gateway
+ * What the person said. The browser sends it inside the prompt of the old Gemini gateway
  * (public/utils/transcriptionUtils.ts), whose instructions are not used: the server has its own.
  */
 export function transcriptionOf(message: string): Result<string, DictationProblem> {
@@ -105,7 +106,7 @@ export function dictationCallOf({ useId, said, signal }: DictationInput): Featur
 /** A category of the app, of the kind of the movement: the model may write another one. */
 function withKnownCategory(transaction: DictatedTransaction): DictatedTransaction {
   const known = transaction.type === "income" ? incomeCategories : expenseCategories;
-  return known.includes(transaction.category) ? transaction : { ...transaction, category: OTHER_CATEGORY };
+  return { ...transaction, category: matchCategory(transaction.category, known) ?? OTHER_CATEGORY };
 }
 
 export async function dictate(

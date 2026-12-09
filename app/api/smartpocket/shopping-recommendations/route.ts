@@ -1,3 +1,4 @@
+import { addDays, localDateOf } from "@/lib/dates/local-time";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { roleFromAppMetadata } from "@/lib/ai/app-ai";
@@ -26,15 +27,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const since: Date = new Date();
-    since.setDate(since.getDate() - 120);
-    const sinceStr: string | undefined = since.toISOString().split("T")[0];
-    if (sinceStr === undefined) {
-      return NextResponse.json(
-        { error: "Invalid date computation" },
-        { status: 500 },
-      );
-    }
+    // The last 120 days of Argentina, as ticket_date counts them.
+    const sinceStr: string = addDays(localDateOf(new Date()), -120);
 
     const { data: tickets, error: ticketsError } = await supabase
       .from("tickets")

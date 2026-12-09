@@ -40,7 +40,7 @@ const SOURCES: Readonly<Record<QuoteMarket | "dolar", string>> = {
   bonos: "https://data912.com/live/arg_bonds",
   cedears: "https://data912.com/live/arg_cedears",
   letras: "https://data912.com/live/arg_notes",
-  // The instrument of Bitcoin in eToro, as lib/agent/market-context reads it.
+  // The instrument of Bitcoin in eToro, as the old agent read it.
   bitcoin: "https://www.etoro.com/api/marketing-seo/v1/instruments/100000/es",
 };
 

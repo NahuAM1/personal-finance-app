@@ -1,5 +1,5 @@
 import { parseISO, format, subMonths, startOfMonth, endOfMonth, isWithinInterval } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import type { Transaction, Investment } from '@/types/database';
 
 export interface MonthlyTrendPoint {

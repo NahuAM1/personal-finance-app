@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { CheckCircle2, CreditCard } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {

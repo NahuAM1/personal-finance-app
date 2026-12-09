@@ -4,6 +4,7 @@
  * Resolution order for ARS-per-unit rates: cache -> provider -> nearest prior cached value
  * (flagged stale) -> RateUnavailableError (the UI then forces a manual rate).
  */
+import { localDateOf } from "@/lib/dates/local-time"
 import { isArsRateType, isSupportedCurrency, type ArsRateTypeValue } from "@/lib/currency/currencies"
 import { roundRate } from "@/lib/currency/money"
 import { createSupabaseAdminClient } from "@/lib/supabase-admin"
@@ -42,9 +43,9 @@ interface ArsPerUnit {
 /** Tarjeta quotes only exist from this date; earlier dates fall back to oficial. */
 const TARJETA_START = "2019-12-01"
 
-/** Current date in Argentina (UTC-3), as YYYY-MM-DD. */
+/** Current date in Argentina, as YYYY-MM-DD. */
 export function argentinaToday(): string {
-  return new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  return localDateOf(new Date())
 }
 
 function addDays(date: string, days: number): string {

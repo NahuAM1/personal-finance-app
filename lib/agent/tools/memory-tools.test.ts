@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { JsonObject, JsonValue } from "@/lib/ai/chat-message";
 import type { ToolSession } from "@/lib/ai/agent-tool";
 import { InMemoryMemory, MAX_FACTS } from "./in-memory-memory";
-import { APP_TIME_ZONE } from "./local-time";
+import { APP_TIME_ZONE } from "@/lib/dates/local-time";
 import { createMemoryTools } from "./memory-tools";
 
 // What the agent remembers of a person from one conversation to the next: lasting facts that

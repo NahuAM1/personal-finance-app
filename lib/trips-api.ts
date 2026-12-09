@@ -1,3 +1,4 @@
+import { localDateOf } from '@/lib/dates/local-time';
 import { supabase } from '@/lib/supabase';
 import {
   addTransaction,
@@ -404,7 +405,7 @@ export async function settleDebt(params: {
 
   const currentMember = members.find((m) => m.user_id === currentUserId);
   const settledAt = new Date();
-  const today = settledAt.toISOString().split('T')[0];
+  const today = localDateOf(settledAt);
   // The personal transaction converts the trip currency to the base at the settlement date.
   // It is resolved first so a failed lookup does not leave shares settled without a transaction.
   const money = currentMember

@@ -1,5 +1,5 @@
 import { format, subMonths } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import type { Card, CreditInstallment, CreditPurchase } from '@/types/database';
 import { formatCardLabel } from '@/lib/cards';
 import { getPeriodKey } from '@/lib/services';

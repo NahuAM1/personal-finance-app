@@ -94,7 +94,6 @@ export function createMovementTools({ finance, rates, log }: MovementToolDeps): 
 
         const records = buildAgentCreditPurchase(
           {
-            action: "credit_purchase",
             description: input.description,
             category,
             totalAmount: input.total_amount,

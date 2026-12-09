@@ -15,7 +15,7 @@ export interface FeatureReply {
 
 type AiRefusalReply = Omit<FeatureReply, "code">;
 
-/** The same as lib/ai/http.ts, which the gateway answers. */
+/** The same words that the old Gemini gateway answered. */
 const UNAVAILABLE = "El servicio de IA no está disponible en este momento. Probá de nuevo en unos minutos.";
 
 // Whatever their own AI, connected or fixed, would get past says where to connect it.

@@ -1,5 +1,6 @@
 'use client';
 
+import { localDateOf } from '@/lib/dates/local-time';
 import { useEffect, useMemo, useState } from 'react';
 import { useCurrency } from '@/hooks/use-currency';
 import { fetchRate } from '@/lib/exchange-rates/client';
@@ -22,7 +23,7 @@ export function useCurrentRates(currencies: string[]): Record<string, number> {
   useEffect(() => {
     if (!key) return;
     let cancelled = false;
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDateOf(new Date());
     for (const currency of key.split(',')) {
       fetchRate(currency, baseCurrency, today, rateType)
         .then((result) => {

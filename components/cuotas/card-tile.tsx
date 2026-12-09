@@ -2,7 +2,7 @@
 
 import { CreditCard } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import { cn } from '@/lib/utils';
 import { wrapAfterCurrencyCode } from '@/lib/currency/money-label';
 import { useCurrency } from '@/hooks/use-currency';

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { addMonths, format, getMonth, getYear, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import { useCurrency } from '@/hooks/use-currency';
 import { useCurrentRates } from '@/hooks/use-current-rates';
 import { useCards } from '@/hooks/use-cards';

@@ -109,6 +109,15 @@ describe("scanning a receipt", () => {
     );
   });
 
+  it("keeps the category of the app that the model wrote without its accents", async () => {
+    api.reply(CREDENTIALS, 200, [credential("anthropic", "claude-haiku-5-5")]);
+    const written = { ...READ, items: [{ ...READ.items[0], category: "lacteos" }] };
+
+    const scanned = await scan("free", scriptedLlm(callsTool(RECEIPT_TOOL.name, written)));
+
+    expect(scanned.ok && scanned.value.value.items.map(({ category }) => category)).toEqual(["Lácteos"]);
+  });
+
   it("sends the photo, today's date of Argentina, and the tool", async () => {
     api.reply(CREDENTIALS, 200, [credential("anthropic", "claude-haiku-5-5")]);
     const scripted = scriptedLlm(callsTool(RECEIPT_TOOL.name, READ));

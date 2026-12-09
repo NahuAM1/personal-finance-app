@@ -3,19 +3,11 @@ import { err } from "@/lib/result";
 import type { Failure } from "@/lib/result";
 import type { ToolError } from "@/lib/ai/agent-tool";
 import { expenseCategories, incomeCategories } from "@/public/constants";
+import { matchCategory } from "@/lib/ai/features/category-match";
 
 // What the finance tools share: ids, categories and the answers that refuse.
 
 export const recordIdSchema = z.string().max(64);
-
-/** Accents and case do not tell two categories apart: "tecnologia" is "Tecnología". */
-function plain(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .trim()
-    .toLowerCase();
-}
 
 export function categoriesOf(type: "income" | "expense"): readonly string[] {
   return type === "income" ? incomeCategories : expenseCategories;
@@ -23,8 +15,13 @@ export function categoriesOf(type: "income" | "expense"): readonly string[] {
 
 /** The category of the app that the model named, written as the app writes it. */
 export function categoryOf(type: "income" | "expense", said: string): string | null {
-  const wanted = plain(said);
-  return categoriesOf(type).find((category) => plain(category) === wanted) ?? null;
+  return matchCategory(said, categoriesOf(type));
+}
+
+/** A category to filter by: the app's spelling of one of its own, else what was said. */
+export function filterCategoryOf(said: string | null): string | null {
+  if (said === null) return null;
+  return matchCategory(said, [...expenseCategories, ...incomeCategories]) ?? said;
 }
 
 export const categorySchema = z

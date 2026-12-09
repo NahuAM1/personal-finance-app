@@ -1,3 +1,4 @@
+import { localDateOf } from '@/lib/dates/local-time';
 import * as XLSX from 'xlsx';
 import {
   getTransactions,
@@ -202,7 +203,7 @@ export function triggerDownload(blob: Blob, filename: string): void {
 }
 
 export function buildExportFilename(format: 'json' | 'xlsx'): string {
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = localDateOf(new Date());
   const ext = format === 'json' ? 'json' : 'xlsx';
   return `personal-wallet-export-${stamp}.${ext}`;
 }

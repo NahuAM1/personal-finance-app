@@ -6,16 +6,17 @@ import { formatCategories, ticketItemCategories } from "@/public/constants";
 import { PhotoPart, isPhotoMediaType } from "../chat-message";
 import type { PhotoMediaType } from "../chat-message";
 import { dataBlock } from "../data-block";
+import { matchCategory } from "./category-match";
 import { runFeature } from "./feature-ai";
 import type { FeatureCall, FeatureDeps, FeatureDone, FeatureFailure, FeatureTool } from "./feature-ai";
-import { isCalendarDate, todayInArgentina } from "./local-date";
+import { isLocalDate, localDateOf } from "@/lib/dates/local-time";
 
 // The receipt scan: the model reads the photo of a receipt and answers with the arguments of
 // one tool, which zod checks. It does not invent amounts: what it cannot read, it leaves out.
 
 /** The scanner compresses larger photos in the browser. */
 export const MAX_RECEIPT_PHOTO_BYTES = 5 * 1024 * 1024;
-/** What the gateway gave it, within the 60 s of its route. */
+/** What the old Gemini gateway gave it, within the 60 s of its route. */
 const TIME_BUDGET_MS = 50_000;
 const OTHER_CATEGORY = "Otros";
 
@@ -73,7 +74,7 @@ const itemSchema = z.strictObject({
 
 const receiptSchema = z.strictObject({
   store_name: z.string().max(200).describe("Empty when it cannot be read."),
-  ticket_date: z.string().refine(isCalendarDate).describe("YYYY-MM-DD"),
+  ticket_date: z.string().refine(isLocalDate).describe("YYYY-MM-DD"),
   items: z.array(itemSchema).max(300),
   total: money,
   summary: z.string().max(120),
@@ -122,7 +123,7 @@ export function receiptCallOf({ useId, photo, now, signal }: ReceiptScanInput): 
     messages: [
       {
         role: "user",
-        content: [{ type: "text", text: `${dataBlock("today", todayInArgentina(now))}Esta es la foto del ticket.` }],
+        content: [{ type: "text", text: `${dataBlock("today", localDateOf(now))}Esta es la foto del ticket.` }],
         photos: [new PhotoPart(photo.bytes, photo.mediaType)],
       },
     ],
@@ -138,7 +139,7 @@ function withDefaults(receipt: ReadReceipt): ScannedReceipt {
     items: receipt.items.map((item) => ({
       ...item,
       quantity: item.quantity || DEFAULT_QUANTITY,
-      category: ticketItemCategories.includes(item.category) ? item.category : OTHER_CATEGORY,
+      category: matchCategory(item.category, ticketItemCategories) ?? OTHER_CATEGORY,
     })),
   };
 }

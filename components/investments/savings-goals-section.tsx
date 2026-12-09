@@ -1,5 +1,6 @@
 'use client';
 
+import { localDateOf } from '@/lib/dates/local-time';
 import { useEffect, useMemo, useState } from 'react';
 import { PiggyBank, Plus } from 'lucide-react';
 import { AddGoalDialog, type NewExpensePlan } from '@/components/investments/add-goal-dialog';
@@ -35,7 +36,7 @@ export function SavingsGoalsSection({ expensePlans, onAddPlan, onUpdatePlan, onD
 
   useEffect(() => {
     let cancelled = false;
-    const today = new Date().toISOString().split('T')[0];
+    const today = localDateOf(new Date());
     for (const currency of planCurrencies) {
       fetchRate(currency, baseCurrency, today, rateType)
         .then((result) => {

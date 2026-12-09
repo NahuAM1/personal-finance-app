@@ -1,5 +1,5 @@
 import { addDays, format, isValid, parseISO } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { es } from 'date-fns/locale/es';
 import type { Investment, Transaction } from '@/types/database';
 
 /** Type chips of the Movimientos screen. "expense" also covers credit movements. */

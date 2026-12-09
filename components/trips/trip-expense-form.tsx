@@ -1,5 +1,6 @@
 'use client';
 
+import { localDateOf } from '@/lib/dates/local-time';
 import { useMemo, useState } from 'react';
 import { Info, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -103,7 +104,7 @@ export function TripExpenseForm({
   );
   const [category, setCategory] = useState(expense?.category ?? NO_CATEGORY);
   const [expenseDate, setExpenseDate] = useState(
-    expense?.expense_date ?? new Date().toISOString().split('T')[0]
+    expense?.expense_date ?? localDateOf(new Date())
   );
   const [splitMethod, setSplitMethod] = useState<SplitMethod>(expense?.split_method ?? 'equal');
   const [participants, setParticipants] = useState<string[]>(() =>

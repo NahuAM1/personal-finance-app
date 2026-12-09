@@ -3,7 +3,7 @@ import { err, ok } from "@/lib/result";
 import type { JsonObject, JsonValue } from "@/lib/ai/chat-message";
 import type { ToolSession } from "@/lib/ai/agent-tool";
 import { ChangeLog } from "./change-log";
-import { APP_TIME_ZONE } from "./local-time";
+import { APP_TIME_ZONE } from "@/lib/dates/local-time";
 import { createMarketData } from "./market-data";
 import type { FetchJson } from "./market-data";
 import { createMarketTools, limitedSearch } from "./market-tools";

@@ -5,7 +5,7 @@ import type { AgentTool, ToolSession } from "@/lib/ai/agent-tool";
 import { ChangeLog } from "./change-log";
 import { createGoalTools } from "./goal-tools";
 import { InMemoryFinance } from "./in-memory-finance";
-import { APP_TIME_ZONE } from "./local-time";
+import { APP_TIME_ZONE } from "@/lib/dates/local-time";
 import { createMovementTools } from "./movement-tools";
 import { undoChanges } from "./undo";
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { JsonObject, JsonValue } from "@/lib/ai/chat-message";
 import type { ToolSession } from "@/lib/ai/agent-tool";
 import { InMemoryFinance } from "./in-memory-finance";
-import { APP_TIME_ZONE } from "./local-time";
+import { APP_TIME_ZONE } from "@/lib/dates/local-time";
 import { createQueryTools } from "./query-tools";
 
 // What the agent reads of the person's money. Every total comes from the store.
@@ -56,6 +56,18 @@ describe("get_totals", () => {
         by_category: expect.arrayContaining([{ type: "expense", category: "Salidas", total: 0.3 }]),
       },
     });
+  });
+
+  it("finds the category of the app that the model named without its accents", async () => {
+    const { finance, run } = setup();
+    seedNovember(finance);
+    finance.seedMovement(ME, { amount: 500_000, category: "Tecnología", description: "Notebook", date: "2026-11-20" });
+
+    const totals = await run("get_totals", { ...NOVEMBER, category: "tecnologia" });
+    const movements = await run("get_movements", { ...NOVEMBER, category: "TECNOLOGIA" });
+
+    expect(totals).toMatchObject({ ok: true, totals: { movements: 1, by_type: [{ type: "expense", total: 500_000 }] } });
+    expect(movements).toMatchObject({ ok: true, movements: [{ description: "Notebook", category: "Tecnología" }] });
   });
 
   it("adds up only what matches the filters", async () => {
