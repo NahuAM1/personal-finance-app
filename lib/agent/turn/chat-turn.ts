@@ -33,7 +33,7 @@ import type { Change, StorageFailure, Stored } from "@/lib/agent/tools/finance-p
 import { APP_TIME_ZONE, addDays, localDateTimeOf, monthOf } from "@/lib/agent/tools/local-time";
 import { assembleContext, conversationStart } from "./context";
 import type { ContextInput } from "./context";
-import type { Clock, MessageStatus, MessageStore, Person, UsageStore } from "./conversation-ports";
+import type { Clock, MessageStatus, MessageStore, NewMessage, Person, UsageStore } from "./conversation-ports";
 import { fitAnswer, wrote } from "./chat-turn-parts";
 import { callInput, createCallIds, textOf } from "./message-parts";
 import type { MessagePart } from "./message-parts";
@@ -51,7 +51,7 @@ import type { ToolStores } from "./tool-set";
 // Ported from AUREN's src/modules/conversation/chat-turn.ts, without the photos. The AI is
 // chosen here (lib/ai/person-ai): the person's own key first, else the app's within its caps.
 // The tools write on the server in the same turn, and the turn says what they wrote so that
-// the person can undo it. One row of ai_usage for each turn.
+// the person can undo it: the answer is stored with it. One row of ai_usage for each turn.
 
 export interface TurnDeps extends ToolStores {
   llm: Pick<LlmPort, "streamChat">;
@@ -62,14 +62,11 @@ export interface TurnDeps extends ToolStores {
   findAi(): Promise<Result<PersonAi<StoredKey, KeyFailure>, KeyFailure>>;
   /** The provider of the person's own AI does not take their key any more. */
   markKeyRejected(own: StoredKey): Promise<void>;
-  /** The id of the use of a turn: of what the app's AI claims, and of its row of ai_usage. */
-  newUseId(): string;
   /**
-   * Keeps what there is of the answer each time that a tool writes: if this server dies,
-   * what it did is known, and is not done again. The message that ends the turn takes its
-   * place.
+   * The id of the use of a turn, made by the server: of what the app's AI claims, and of what
+   * the person says, which is stored with it.
    */
-  keepAnswer?: (userId: string, parts: MessagePart[]) => Stored<"kept">;
+  newUseId(): string;
 }
 
 export type TurnEvent =
@@ -113,6 +110,11 @@ export interface TurnFailure {
     | "empty_message"
     | "message_too_long"
     | "storage_unavailable"
+    /**
+     * Its answer was undone while it was being written: it stopped. What its tools wrote
+     * after that is in `changes` only.
+     */
+    | "answer_undone"
     | KeyFailure["code"]
     | AppAiRefusal["code"];
   /** What its tools wrote before it failed: it can still be undone. */
@@ -198,7 +200,9 @@ async function inTime<T>(ask: () => Promise<T>, late: T, ms: number): Promise<T>
 }
 
 /** A storage that throws, or that never answers, is one that is not available. */
-async function asking<T>(ask: () => Stored<T>): Stored<T> {
+async function asking<T, E = StorageFailure>(
+  ask: () => Promise<Result<T, E | StorageFailure>>,
+): Promise<Result<T, E | StorageFailure>> {
   const unavailable: Result<T, StorageFailure> = err({ code: "unavailable" });
   try {
     return await inTime(ask, unavailable, STORE_MS);
@@ -225,13 +229,26 @@ class Turn {
   private readonly calls: UsageRecord[] = [];
   /** What the model wrote and what its tools answered, until now. */
   private readonly parts: MessagePart[] = [];
+  /** What its tools wrote. */
+  private readonly log: ChangeLog;
+  /** Of the answer: the same while it is kept and when it ends. */
+  readonly answerId: string;
+  /** Stops it when its answer was undone meanwhile. */
+  private readonly halt = new AbortController();
 
   constructor(deps: TurnDeps, input: TurnInput, connection: LlmConnection, log: ChangeLog, signal: AbortSignal) {
     this.deps = deps;
     this.input = input;
     this.connection = connection;
-    this.signal = signal;
+    this.signal = AbortSignal.any([signal, this.halt.signal]);
+    this.log = log;
+    this.answerId = crypto.randomUUID();
     this.tools = createTools(deps, log);
+  }
+
+  /** Somebody undid its answer while it was being written: it writes nothing more. */
+  get undone(): boolean {
+    return this.halt.signal.aborted;
   }
 
   emit(event: TurnEvent): void {
@@ -290,28 +307,32 @@ class Turn {
 
   /** Null: some of it could not be read. */
   private async readContext(now: Date, messageId: string): Promise<ContextInput | null> {
-    const { finance, messages } = this.deps;
+    const { finance, facts, messages } = this.deps;
     const { person, text } = this.input;
     const { userId } = person;
     const today = localDateTimeOf(now).date;
     const month = monthOf(today);
     const recent = { from: addDays(today, -RECENT_DAYS), to: today, type: null, category: null, text: null };
 
-    const [settings, cards, goals, totals, movements, said] = await Promise.all([
+    const [settings, cards, goals, totals, movements, said, known] = await Promise.all([
       asking(() => finance.settings(userId)),
       asking(() => finance.cards(userId)),
       asking(() => finance.savingsGoals(userId)),
       asking(() => finance.totals(userId, { ...month, type: null, category: null, text: null })),
       asking(() => finance.movements(userId, { ...recent, limit: RECENT_MOVEMENTS })),
       asking(() => messages.listSince(userId, conversationStart(now), MAX_HISTORY_MESSAGES)),
+      asking(() => facts.listFacts(userId)),
     ]);
-    if (!settings.ok || !cards.ok || !goals.ok || !totals.ok || !movements.ok || !said.ok) return null;
+    if (!settings.ok || !cards.ok || !goals.ok || !totals.ok || !movements.ok || !said.ok || !known.ok) {
+      return null;
+    }
 
     return {
       person,
       settings: settings.value,
       cards: cards.value,
       goals: goals.value,
+      facts: known.value,
       month: totals.value,
       recent: movements.value,
       history: said.value.filter(({ id }) => id !== messageId),
@@ -421,13 +442,18 @@ class Turn {
     return results;
   }
 
-  /** If it cannot be kept, the end of the turn stores it. */
+  /**
+   * Keeps what there is of the answer, with what its tools wrote, each time that a tool
+   * writes: if this server dies, what it did is known and can be undone once its turn is over.
+   * The message that ends the turn takes its place. If it cannot be kept, the end of the turn
+   * stores it. If it was undone meanwhile, the turn stops.
+   */
   private async keep(results: readonly ToolResultPart[]): Promise<void> {
-    const { keepAnswer } = this.deps;
-    if (!keepAnswer) return;
     const { userId } = this.input.person;
     const parts = this.storable([...this.parts, ...results]);
-    await asking(() => keepAnswer(userId, parts));
+    const answer: NewMessage = { id: this.answerId, role: "assistant", parts, status: "writing", changes: this.log.changes() };
+    const kept = await asking(() => this.deps.messages.append(userId, answer));
+    if (!kept.ok && kept.error.code === "undone") this.halt.abort();
   }
 
   private async runCall(
@@ -471,14 +497,17 @@ async function answerWith(
   input: TurnInput,
   connection: LlmConnection,
   log: ChangeLog,
-): Promise<Result<Answered, "storage_unavailable">> {
+  useId: string,
+): Promise<Result<Answered, "storage_unavailable" | "answer_undone">> {
   const { userId } = input.person;
   const now = deps.clock.now();
   const said = await asking(() =>
     deps.messages.append(userId, {
+      id: useId,
       role: "user",
       parts: [{ type: "text", text: input.text }],
       status: "complete",
+      changes: [],
     }),
   );
   if (!said.ok) return err("storage_unavailable");
@@ -493,14 +522,19 @@ async function answerWith(
 
     const ended = await turn.answer(now, messageId);
     const outcome = ended && turn.stored(ended);
-    const answered = await asking(() =>
-      deps.messages.append(userId, {
-        role: "assistant",
-        parts: outcome?.parts ?? [],
-        status: outcome?.status ?? "failed",
-      }),
-    );
+    const answered = turn.undone
+      ? err({ code: "undone" })
+      : await asking(() =>
+          deps.messages.append(userId, {
+            id: turn.answerId,
+            role: "assistant",
+            parts: outcome?.parts ?? [],
+            status: outcome?.status ?? "failed",
+            changes: log.changes(),
+          }),
+        );
     await turn.recordUsage();
+    if (!answered.ok && answered.error.code === "undone") return err("answer_undone");
     if (!outcome || !answered.ok) return err("storage_unavailable");
 
     return ok({
@@ -553,7 +587,7 @@ export async function runChatTurn(
   const log = new ChangeLog();
   const use = { userId: input.person.userId, useId, kind: "chat" } as const;
   const ran = await withAi(ai, use, deps.llm, (chosen, llm) =>
-    answerWith({ ...deps, llm }, { ...input, text }, connectionOf(chosen), log),
+    answerWith({ ...deps, llm }, { ...input, text }, connectionOf(chosen), log, useId),
   );
   if (!ran.ok) return err({ code: ran.error.code, changes: [] });
 

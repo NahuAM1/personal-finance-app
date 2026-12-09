@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { err, ok } from "@/lib/result";
 import type { Result } from "@/lib/result";
-import type { JsonValue } from "@/lib/ai/chat-message";
+import type { AssistantPart, JsonValue } from "@/lib/ai/chat-message";
 import type { LlmConnection } from "@/lib/ai/llm-port";
 import { personAi } from "@/lib/ai/person-ai";
 import type { OwnAiState, PersonAi } from "@/lib/ai/person-ai";
@@ -11,6 +11,7 @@ import type { AppAiUsesStub } from "@/lib/ai/testing/app-ai-uses-stub";
 import { SOME_USAGE, callsTool, failsWith, scriptedLlm, writes } from "@/lib/ai/testing/scripted-llm";
 import type { ScriptedAnswer, ScriptedLlm } from "@/lib/ai/testing/scripted-llm";
 import { InMemoryFinance } from "@/lib/agent/tools/in-memory-finance";
+import { InMemoryMemory } from "@/lib/agent/tools/in-memory-memory";
 import { createMarketData } from "@/lib/agent/tools/market-data";
 import { undoChanges } from "@/lib/agent/tools/undo";
 import { MAX_MESSAGE_LENGTH, MAX_STEPS, runChatTurn } from "./chat-turn";
@@ -49,6 +50,7 @@ interface World {
   deps: TurnDeps;
   finance: InMemoryFinance;
   conversation: InMemoryConversation;
+  facts: InMemoryMemory;
   scripted: ScriptedLlm;
   rejected: StoredKey[];
 }
@@ -57,6 +59,7 @@ function world(answers: ScriptedAnswer[], ai: FoundAi = ok({ paidBy: "person", o
   const clock = { now: (): Date => now };
   const conversation = new InMemoryConversation(clock);
   const finance = new InMemoryFinance();
+  const facts = new InMemoryMemory();
   const scripted = scriptedLlm(...answers);
   const rejected: StoredKey[] = [];
   const deps: TurnDeps = {
@@ -65,6 +68,7 @@ function world(answers: ScriptedAnswer[], ai: FoundAi = ok({ paidBy: "person", o
     messages: conversation,
     usage: conversation,
     finance,
+    facts,
     rates: { rate: async () => ok(1_000) },
     market: createMarketData(async () => new Response("[]")),
     search: async () => ok([]),
@@ -74,7 +78,7 @@ function world(answers: ScriptedAnswer[], ai: FoundAi = ok({ paidBy: "person", o
     },
     newUseId: () => USE_ID,
   };
-  return { deps, finance, conversation, scripted, rejected };
+  return { deps, finance, conversation, facts, scripted, rejected };
 }
 
 function said(text: string, person: Person = PERSON): TurnInput {
@@ -347,6 +351,111 @@ describe("the usage of a turn", () => {
     await runChatTurn(turn.deps, said("hola", { ...PERSON, role: "premium" }));
 
     expect(turn.conversation.usageOf(ME)).toEqual([expect.objectContaining({ paidBy: "app", purpose: "chat" })]);
+  });
+});
+
+describe("what a turn stores", () => {
+  it("is what the person said, with the id of its use, and the answer with what its tools wrote", async () => {
+    const turn = world([callsTool("add_movement", coffee), writes("Anoté el café.")]);
+
+    const done = await runChatTurn(turn.deps, said("me tomé un café de 2500"));
+
+    if (!done.ok) throw new Error(done.error.code);
+    const [mine, answer] = turn.conversation.messagesOf(ME);
+    expect(done.value.userMessageId).toBe(USE_ID);
+    expect(mine).toMatchObject({ id: USE_ID, role: "user", status: "complete", changes: [] });
+    expect(answer).toMatchObject({
+      id: done.value.assistantMessageId,
+      role: "assistant",
+      status: "complete",
+      changes: done.value.changes,
+    });
+    expect(done.value.changes).toHaveLength(1);
+  });
+
+  it("keeps the answer with what its tools wrote as soon as they write, before the turn ends", async () => {
+    const turn = world([callsTool("add_movement", coffee), writes("Listo")]);
+    const seen: string[][] = [];
+    const { llm } = turn.deps;
+    turn.deps.llm = {
+      streamChat: (...asked) => {
+        seen.push(turn.conversation.messagesOf(ME).map(({ role, status, changes }) => `${role} ${status} ${changes.length}`));
+        return llm.streamChat(...asked);
+      },
+    };
+
+    await runChatTurn(turn.deps, said("me tomé un café de 2500"));
+
+    // `writing`: its turn may still add to it, so it cannot be undone yet.
+    expect(seen).toEqual([["user complete 0"], ["user complete 0", "assistant writing 1"]]);
+    expect(turn.conversation.messagesOf(ME).map(({ status }) => status)).toEqual(["complete", "complete"]);
+  });
+
+  it("stops writing when its answer was undone meanwhile, and says so", async () => {
+    const bought = (toolCallId: string, description: string): AssistantPart => ({
+      type: "tool-call",
+      toolCallId,
+      toolName: "add_movement",
+      input: { ...coffee, description },
+    });
+    const turn = world([
+      callsTool("add_movement", coffee),
+      ok({ parts: [bought("call-2", "Pan"), bought("call-3", "Leche")], finish: "complete", usage: SOME_USAGE }),
+      writes("never asked"),
+    ]);
+    const { llm } = turn.deps;
+    let step = 0;
+    turn.deps.llm = {
+      streamChat: (...asked) => {
+        step += 1;
+        // Somebody undid what there is of the answer before the model asked for more.
+        const [, answer] = turn.conversation.messagesOf(ME);
+        if (step === 2 && answer) turn.conversation.undo(answer.id);
+        return llm.streamChat(...asked);
+      },
+    };
+
+    const done = await runChatTurn(turn.deps, said("café y pan"));
+
+    // What it wrote after the undo is not in the answer: it is reported, to be undone by hand.
+    const created = expect.objectContaining({ kind: "created" });
+    expect(done).toEqual(err({ code: "answer_undone", changes: [created, created] }));
+    expect(turn.scripted.asked).toHaveLength(2);
+    expect(turn.finance.movementsOf(ME).map(({ description }) => description).toSorted()).toEqual(["Café", "Pan"]);
+    expect(turn.conversation.messagesOf(ME).map(({ status, changes }) => `${status} ${changes.length}`)).toEqual([
+      "complete 0",
+      "writing 1",
+    ]);
+  });
+});
+
+describe("what a turn remembers", () => {
+  it("has the facts of the person in their profile, and the tool to remember more", async () => {
+    const turn = world([callsTool("remember_fact", { kind: "income", content: "Cobra el sueldo el 5" }), writes("Me lo anoto.")]);
+    await turn.facts.addFact(ME, { kind: "preference", content: "Prefiere respuestas cortas" });
+    await turn.facts.addFact(OTHER, { kind: "other", content: "Secreto de otra persona" });
+
+    const done = await runChatTurn(turn.deps, said("cobro el sueldo el 5"));
+
+    const text = firstText(turn);
+    expect(block(text, "person_profile")).toMatchObject({
+      facts: [{ kind: "preference", content: "Prefiere respuestas cortas" }],
+    });
+    expect(text).not.toContain("Secreto de otra persona");
+    expect(turn.scripted.asked[0]?.request.tools.map(({ name }) => name)).toContain("remember_fact");
+    expect(turn.facts.factsOf(ME).map(({ content }) => content)).toEqual(["Prefiere respuestas cortas", "Cobra el sueldo el 5"]);
+    // A fact is not a record of their money: there is nothing to undo.
+    expect(done.ok && done.value.changes).toEqual([]);
+  });
+
+  it("stops before the model when the facts cannot be read", async () => {
+    const turn = world([writes("never asked")]);
+    turn.facts.breakDown();
+
+    const done = await runChatTurn(turn.deps, said("hola"));
+
+    expect(done).toEqual(err({ code: "storage_unavailable", changes: [] }));
+    expect(turn.scripted.asked).toHaveLength(0);
   });
 });
 

@@ -10,6 +10,8 @@ import type {
   SavingsGoal,
 } from "@/lib/agent/tools/finance-ports";
 import { APP_TIME_ZONE, instantOf, localDateTimeOf } from "@/lib/agent/tools/local-time";
+import { FACT_KINDS } from "@/lib/agent/tools/memory-ports";
+import type { Fact } from "@/lib/agent/tools/memory-ports";
 import type { Person, StoredMessage } from "./conversation-ports";
 import { createCallIds, textOf, toChatMessages } from "./message-parts";
 import { SYSTEM_PROMPT } from "./system-prompt";
@@ -17,13 +19,16 @@ import { CONTEXT_TOKENS, estimateTokens, tokensOfMessages, tokensOfTools } from 
 
 // Ported from AUREN's src/modules/conversation/context.ts, with the data of a person's money
 // instead of their days: the totals of the month (added up by the store), their last
-// movements with ids, their cards and goals, and the date and time of Argentina.
+// movements with ids, their cards and goals, what they said about themselves (facts), and the
+// date and time of Argentina.
 
 export interface ContextInput {
   person: Person;
   settings: FinanceSettings;
   cards: Card[];
   goals: SavingsGoal[];
+  /** What the person said about themselves, in earlier conversations. */
+  facts: Fact[];
   /** Of the month of today, in Argentina. */
   month: PeriodTotals;
   /** The last ones, newest first. */
@@ -37,6 +42,7 @@ export interface ContextInput {
 
 const MOVEMENTS_TOKENS = 4000;
 const GOALS_TOKENS = 2000;
+const FACTS_TOKENS = 4000;
 /** So that midnight does not cut a conversation in two. */
 const MIN_CONVERSATION_MS = 6 * 60 * 60_000;
 
@@ -79,13 +85,27 @@ function fitting(described: JsonObject[], tokens: number): JsonObject[] {
   return kept;
 }
 
-function describeProfile({ displayName }: Person, settings: FinanceSettings, cards: Card[]): JsonObject {
+/** By kind and then by what they say, in an order that does not depend on the storage. */
+function sortFacts(facts: Fact[]): Fact[] {
+  return FACT_KINDS.flatMap((kind) =>
+    facts.filter((fact) => fact.kind === kind).sort((a, b) => byText(a.content, b.content) || byText(a.id, b.id)),
+  );
+}
+
+/** Those that fit. */
+function describeFacts(facts: Fact[]): JsonObject {
+  const shown = fitting(sortFacts(facts).map(({ kind, content }) => ({ kind, content })), FACTS_TOKENS);
+  return { facts: shown, ...(shown.length < facts.length ? { more_facts_hidden: facts.length - shown.length } : {}) };
+}
+
+function describeProfile({ displayName }: Person, settings: FinanceSettings, cards: Card[], facts: Fact[]): JsonObject {
   const sorted = cards.toSorted((a, b) => byText(a.name, b.name) || byText(a.id, b.id));
   return {
     ...(displayName === null ? {} : { name: displayName }),
     base_currency: settings.baseCurrency,
     ars_rate_type: settings.rateType,
     cards: sorted.map(describeCard),
+    ...describeFacts(facts),
   };
 }
 
@@ -183,7 +203,7 @@ function cutUnanswered(turn: Turn, tokens: number): Turn {
 /**
  * The request of a turn, from what never changes to what always does, so that the
  * provider can cache the start: the system prompt and the tools, the profile with the
- * cards, and then the month, the movements, the goals, the hour and the conversation.
+ * cards and the facts, and then the month, the movements, the goals, the hour and the conversation.
  *
  * The system prompt is a constant. Everything about the person travels as data of the
  * first message.
@@ -191,7 +211,7 @@ function cutUnanswered(turn: Turn, tokens: number): Turn {
 export function assembleContext(input: ContextInput): Pick<ChatRequest, "system" | "messages"> {
   const { person, settings, now } = input;
 
-  const profile = dataBlock("person_profile", describeProfile(person, settings, input.cards));
+  const profile = dataBlock("person_profile", describeProfile(person, settings, input.cards, input.facts));
   const volatile =
     dataBlock("month", describeMonth(input.month)) +
     dataBlock("recent_movements", describeRecent(input.recent, settings.baseCurrency)) +

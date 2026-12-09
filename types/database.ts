@@ -203,6 +203,62 @@ export interface Database {
           created_at?: string
         }
       }
+      // The conversation of the agent. The server writes it; the person reads it, deletes it
+      // and marks an answer as undone (`undone_at`, only once).
+      messages: {
+        Row: {
+          id: string
+          user_id: string
+          position: number
+          role: "user" | "assistant"
+          parts: Json
+          status: "writing" | "complete" | "interrupted" | "failed"
+          changes: Json
+          undone_at: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          role: "user" | "assistant"
+          parts: Json
+          status: "writing" | "complete" | "interrupted" | "failed"
+          changes?: Json
+          created_at?: string
+        }
+        Update: {
+          parts?: Json
+          status?: "writing" | "complete" | "interrupted" | "failed"
+          changes?: Json
+          undone_at?: string | null
+        }
+      }
+      user_facts: {
+        Row: {
+          id: string
+          user_id: string
+          kind: "income" | "spending" | "preference" | "other"
+          content: string
+          source: "onboarding" | "conversation"
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          kind: "income" | "spending" | "preference" | "other"
+          content: string
+          source?: "onboarding" | "conversation"
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          kind?: "income" | "spending" | "preference" | "other"
+          content?: string
+          source?: "onboarding" | "conversation"
+        }
+      }
       services: {
         Row: {
           id: string
@@ -871,6 +927,9 @@ export interface Database {
     }
   }
 }
+
+/** A value of a `jsonb` column. */
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
 
 export type CardNetwork = "visa" | "mastercard" | "amex" | "cabal" | "naranja" | "other"
 

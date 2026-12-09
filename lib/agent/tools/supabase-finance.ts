@@ -43,8 +43,7 @@ import type {
   TotalsQuery,
   Written,
 } from "./finance-ports";
-import { totalsOf } from "./totals";
-import type { TotalsRow } from "./totals";
+import { totalsOfCents } from "./totals";
 
 // The finances of a person in the database, through their own client: the policies of every
 // table apply, and every query names them too. It reuses the helpers of the app that take a
@@ -55,10 +54,6 @@ type Client = SupabaseClient<Database>;
 type TransactionUpdate = Database["public"]["Tables"]["transactions"]["Update"];
 
 const STORAGE_MS = 8_000;
-/** PostgREST answers at most so many rows at once. */
-const PAGE_SIZE = 1000;
-/** At most so many movements are added up in one question. */
-const MAX_PAGES = 50;
 const MAX_RECORDS = 500;
 
 const MOVEMENT_COLUMNS = "id, type, amount, original_amount, currency, category, description, date";
@@ -84,7 +79,24 @@ const movementRow = z.object({
   date: z.string(),
 });
 
-const totalsRow = movementRow.omit({ id: true, description: true });
+const movementType = z.enum(MOVEMENT_TYPES);
+const cents = z.int();
+/** What public.month_totals answers. */
+const totalsAnswer = z
+  .object({
+    count: z.int().nonnegative(),
+    by_type: z.array(z.object({ type: movementType, cents })),
+    by_currency: z.array(z.object({ type: movementType, currency: z.string(), cents })),
+    by_category: z.array(z.object({ type: movementType, category: z.string(), cents })),
+    by_month: z.array(z.object({ type: movementType, month: z.string(), cents })),
+  })
+  .transform(({ count, by_type: byType, by_currency: byCurrency, by_category: byCategory, by_month: byMonth }) => ({
+    count,
+    byType,
+    byCurrency,
+    byCategory,
+    byMonth,
+  }));
 
 const goalRow = z.object({
   id: z.string(),
@@ -248,23 +260,24 @@ export class SupabaseFinance implements FinanceStore {
     });
   }
 
-  async totals(userId: string, query: TotalsQuery): Stored<PeriodTotals> {
+  /**
+   * Added up by the database (public.month_totals), in whole cents, over the movements of the
+   * person of the session: `userId` is that person, as everywhere here.
+   */
+  async totals(_userId: string, query: TotalsQuery): Stored<PeriodTotals> {
     return this.guard("add up movements", async () => {
-      const rows: TotalsRow[] = [];
-      for (let page = 0; page < MAX_PAGES; page += 1) {
-        const from = page * PAGE_SIZE;
-        const { data, error } = await this.filtered("type, amount, original_amount, currency, category, date", userId, query)
-          .order("date", { ascending: true })
-          .order("id", { ascending: true })
-          .range(from, from + PAGE_SIZE - 1)
-          .abortSignal(budget());
-        if (error) return failed("add up movements", error);
-        const read = rowsOf(totalsRow, data);
-        if (!read) return failed("understand movements", null);
-        rows.push(...read.map(({ original_amount: originalAmount, ...row }) => ({ ...row, originalAmount })));
-        if (read.length < PAGE_SIZE) return ok(totalsOf(rows, query.from, query.to));
-      }
-      return failed("add up too many movements", null);
+      const { data, error } = await this.client
+        .rpc("month_totals", {
+          period_from: query.from,
+          period_to: query.to,
+          movement_type: query.type,
+          movement_category: query.category,
+          description_text: query.text,
+        })
+        .abortSignal(budget());
+      if (error) return failed("add up movements", error);
+      const sums = totalsAnswer.safeParse(data);
+      return sums.success ? ok(totalsOfCents(sums.data, query.from, query.to)) : failed("understand the totals", null);
     });
   }
 

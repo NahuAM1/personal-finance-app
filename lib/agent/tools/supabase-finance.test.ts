@@ -85,27 +85,41 @@ function allOf(request: string, filter: string): boolean {
 }
 
 describe("reading", () => {
-  it("adds up the movements of the person in cents, with the filters, page by page", async () => {
-    api.reply("GET /rest/v1/transactions", 200, [
-      { type: "expense", amount: 0.1, original_amount: 0.1, currency: "ARS", category: "Salidas", date: "2026-11-03" },
-      { type: "expense", amount: 0.2, original_amount: 0.2, currency: "ARS", category: "Salidas", date: "2026-11-10" },
-    ]);
-
-    const totals = await finance.totals(ME, {
-      from: "2026-11-01",
-      to: "2026-11-30",
-      type: "expense",
-      category: null,
-      text: "50%_off*",
+  it("asks the database for the totals in cents, with the filters, and orders them as the app does", async () => {
+    api.reply("POST /rest/v1/rpc/month_totals", 200, {
+      count: 3,
+      by_type: [{ type: "expense", cents: 30 }, { type: "income", cents: 100_000 }],
+      by_currency: [{ type: "expense", currency: "USD", cents: 10 }, { type: "expense", currency: "ARS", cents: 20 }],
+      by_category: [{ type: "expense", category: "Compras", cents: 10 }, { type: "expense", category: "Salidas", cents: 20 }],
+      by_month: [{ type: "expense", month: "2026-11", cents: 30 }],
     });
 
-    expect(totals.ok && totals.value.byType).toEqual([{ type: "expense", total: 0.3 }]);
-    const [call] = api.to("GET /rest/v1/transactions");
-    expect(call?.path).toContain(`user_id=eq.${ME}`);
-    expect(call?.path).toContain("date=gte.2026-11-01");
-    expect(call?.path).toContain("type=eq.expense");
-    // The `*` is a space, sent as `+`.
-    expect(call?.path).toContain("description=ilike.%50\\%\\_off+%");
+    const totals = await finance.totals(ME, { from: "2026-11-01", to: "2026-11-30", type: "expense", category: null, text: "50%_off*" });
+
+    expect(totals).toEqual(
+      ok({
+        from: "2026-11-01",
+        to: "2026-11-30",
+        count: 3,
+        byType: [{ type: "income", total: 1_000 }, { type: "expense", total: 0.3 }],
+        byCurrency: [{ type: "expense", currency: "ARS", total: 0.2 }, { type: "expense", currency: "USD", total: 0.1 }],
+        byCategory: [{ type: "expense", category: "Salidas", total: 0.2 }, { type: "expense", category: "Compras", total: 0.1 }],
+        byMonth: [{ month: "2026-11", type: "expense", total: 0.3 }],
+      }),
+    );
+    // The person is the one of the session (auth.uid()); the text goes as it is, not as a pattern.
+    expect(api.bodiesOf("POST /rest/v1/rpc/month_totals")).toEqual([
+      { period_from: "2026-11-01", period_to: "2026-11-30", movement_type: "expense", movement_category: null, description_text: "50%_off*" },
+    ]);
+    expect(api.to("GET /rest/v1/transactions")).toEqual([]);
+  });
+
+  it("is unavailable when the totals of the database are not what it expects", async () => {
+    api.reply("POST /rest/v1/rpc/month_totals", 200, { count: 1, by_type: [{ type: "loan", cents: 1 }] });
+
+    const totals = await finance.totals(ME, { from: "2026-11-01", to: "2026-11-30", type: null, category: null, text: null });
+
+    expect(totals).toEqual({ ok: false, error: { code: "unavailable" } });
   });
 
   it("reads the installments due only of the person's purchases", async () => {
