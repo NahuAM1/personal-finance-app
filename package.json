@@ -13,6 +13,7 @@
     "test": "vitest run --project unit",
     "test:db": "vitest run --project db",
     "test:components": "vitest run --project components",
+    "eval": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/run-eval.ts",
     "db:start": "node scripts/supabase-cli.mjs start",
     "db:stop": "node scripts/supabase-cli.mjs stop",
     "db:reset": "node scripts/supabase-cli.mjs db reset"
