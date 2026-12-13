@@ -6,31 +6,29 @@ import {
   buildMovementTransaction,
   categoryOptions,
   editDraftFromTransaction,
-  formatTodayLabel,
   missingDraftFields,
   moneyInputFromTransaction,
 } from './draft';
 
 describe('missingDraftFields', () => {
-  const complete = { amount: '1500', category: 'Compras', description: 'Coto' };
+  const complete = { amount: '1500', category: 'Compras', description: 'Coto', date: '2026-12-07' };
 
   it('returns nothing for a complete draft', () => {
     expect(missingDraftFields(complete)).toEqual([]);
   });
 
-  it('lists amount, category and description when they are empty, in form order', () => {
-    expect(missingDraftFields({ amount: '', category: '', description: '' })).toEqual([
+  it('lists amount, category, description and date when they are empty, in form order', () => {
+    expect(missingDraftFields({ amount: '', category: '', description: '', date: '' })).toEqual([
       'amount',
       'category',
       'description',
+      'date',
     ]);
     expect(missingDraftFields({ ...complete, category: '' })).toEqual(['category']);
   });
 
-  it('only requires the date when asked (edit mode)', () => {
-    expect(missingDraftFields({ ...complete, date: '' })).toEqual([]);
-    expect(missingDraftFields({ ...complete, date: '' }, { requireDate: true })).toEqual(['date']);
-    expect(missingDraftFields({ ...complete, date: '2026-12-07' }, { requireDate: true })).toEqual([]);
+  it('requires the date of a new movement too, since the person can clear it', () => {
+    expect(missingDraftFields({ ...complete, date: '' })).toEqual(['date']);
   });
 });
 
@@ -87,13 +85,6 @@ describe('buildMovementTransaction', () => {
     });
     expect(row.type).toBe('income');
     expect(row.amount).toBe(1500);
-  });
-});
-
-describe('formatTodayLabel', () => {
-  it('reads "Hoy, dd mmm yyyy" in Spanish', () => {
-    expect(formatTodayLabel(new Date(2026, 11, 7))).toBe('Hoy, 07 dic 2026');
-    expect(formatTodayLabel(new Date(2026, 0, 15))).toBe('Hoy, 15 ene 2026');
   });
 });
 

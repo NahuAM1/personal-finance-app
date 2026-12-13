@@ -23,7 +23,6 @@ import {
   buildMovementTransaction,
   categoryOptions,
   editDraftFromTransaction,
-  formatTodayLabel,
   missingDraftFields,
   type DraftField,
   type EditDraft,
@@ -84,7 +83,8 @@ export function NewMovementSheet({ open, onOpenChange, ...props }: NewMovementSh
         ref={contentRef}
         className='gap-0 p-0 pb-0 before:mb-0 before:mt-2 sm:max-w-md sm:p-0'
         onOpenAutoFocus={(event) => {
-          // Mobile: never open the OS keyboard (the keypad writes the amount). Desktop: start typing the amount.
+          // Mobile: the phone keyboard opens when the person taps the amount, not over the whole sheet.
+          // Desktop: start typing the amount.
           event.preventDefault();
           const content = contentRef.current;
           const amount = isMobile
@@ -129,7 +129,8 @@ function NewMovementBody({
     movement ? editDraftFromTransaction(movement, baseCurrency) : null
   );
   const [createKind, setCreateKind] = useState<MovementKind>(initialType ?? 'expense');
-  const [today] = useState(() => new Date());
+  // A new movement starts on today; the body unmounts on close, so every opening starts on today.
+  const [createDate, setCreateDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   // Editing keeps the stored rate until the currency or the date changes.
   const [refetchRate, setRefetchRate] = useState(!movement);
   const [showErrors, setShowErrors] = useState(false);
@@ -138,7 +139,6 @@ function NewMovementBody({
   const isEdit = editDraft !== null;
   const locked = isEdit && Boolean(editLock);
   const kind: MovementKind = editDraft ? editDraft.kind : createKind;
-  const todayIso = format(today, 'yyyy-MM-dd');
 
   // Create mode reads and writes the Gasto / Ingreso drafts of the form context; edit mode a local draft.
   const createDraft = kind === 'expense' ? forms.expenseForm : forms.incomeForm;
@@ -152,7 +152,7 @@ function NewMovementBody({
       };
   const category = editDraft ? editDraft.category : createDraft.category;
   const description = editDraft ? editDraft.description : createDraft.description;
-  const date = editDraft ? editDraft.date : todayIso;
+  const date = editDraft ? editDraft.date : createDate;
 
   const updateEdit = (patch: Partial<EditDraft>) =>
     setEditDraft((current) => (current ? { ...current, ...patch } : current));
@@ -192,10 +192,7 @@ function NewMovementBody({
     onTranscription(parsed);
   });
 
-  const missing = missingDraftFields(
-    { amount: money.amount, category, description, date },
-    { requireDate: isEdit }
-  );
+  const missing = missingDraftFields({ amount: money.amount, category, description, date });
   const errors: Partial<Record<DraftField, string>> = showErrors
     ? Object.fromEntries(missing.map((field) => [field, MISSING_MESSAGES[field]]))
     : {};
@@ -221,7 +218,7 @@ function NewMovementBody({
         return;
       }
       const saved = await onSubmit(
-        buildMovementTransaction({ kind, money: fields, category, description, date: todayIso })
+        buildMovementTransaction({ kind, money: fields, category, description, date })
       );
       if (saved === false) return;
       if (kind === 'expense') forms.resetExpenseForm();
@@ -234,16 +231,15 @@ function NewMovementBody({
     }
   };
 
-  const dateField: MovementDateField = isEdit
-    ? {
-        mode: 'editable',
-        value: date,
-        onChange: (next) => {
-          setRefetchRate(true);
-          updateEdit({ date: next });
-        },
-      }
-    : { mode: 'today', value: todayIso, label: formatTodayLabel(today) };
+  // The rate of a foreign currency is the one of the movement's day.
+  const dateField: MovementDateField = {
+    value: date,
+    onChange: (next) => {
+      setRefetchRate(true);
+      if (editDraft) updateEdit({ date: next });
+      else setCreateDate(next);
+    },
+  };
 
   const actions = isEdit ? undefined : (
     <>
@@ -320,7 +316,6 @@ function NewMovementBody({
             onMoneyChange={setMoney}
             onCategoryChange={setCategory}
             onDescriptionChange={setDescription}
-            useKeypad={isMobile}
             locked={locked}
             lockReason={editLock?.reason}
             reconverting={isReconverting}
