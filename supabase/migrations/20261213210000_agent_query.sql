@@ -1,0 +1,231 @@
+-- What the agent may read with its own SQL (lib/agent/tools/query-tools.ts, query_database):
+-- the schema `agent` holds one view per kind of record of the person, with the columns that
+-- answer questions and nothing internal, and public.agent_query runs one SELECT over them.
+--
+-- The SQL comes from the model, so it is checked twice:
+-- 1. The server parses it with the Postgres parser and only lets through one SELECT over these
+--    views, with an allowlist of functions, operators and types (lib/agent/tools/sql-guard.ts).
+--    That is what keeps it from calling set_config() to change who it runs as.
+-- 2. Here it runs as its caller, so the policies of every table apply; the views name the person
+--    of the session besides; the transaction turns read-only before it runs, so nothing it
+--    calls can write; and it is refused when it changed who runs it.
+--
+-- Days are the days of Argentina, as the app writes them: nothing here goes through UTC.
+
+create schema agent;
+revoke all on schema agent from public;
+grant usage on schema agent to authenticated;
+
+comment on schema agent is
+  'Read-only views of the signed-in person''s records, for the SQL of the agent (public.agent_query).';
+
+-- Movements. amount is in the base currency of the person; original_amount in currency, as paid.
+-- type: income, expense, or credit (the payment of a card installment, also spending).
+create view agent.movements with (security_invoker = true) as
+select
+  movements.id,
+  movements.date,
+  movements.period_key as month,
+  movements.type::text as type,
+  movements.category::text as category,
+  movements.description,
+  movements.amount,
+  movements.currency,
+  movements.original_amount,
+  movements.exchange_rate
+from public.transactions as movements
+where movements.user_id = (select auth.uid());
+
+-- Investments. While active (started, not liquidated), their amount is not liquid money.
+create view agent.investments with (security_invoker = true) as
+select
+  investments.id,
+  investments.investment_type::text as type,
+  investments.description,
+  investments.amount,
+  investments.currency,
+  investments.original_amount,
+  investments.start_date,
+  investments.maturity_date,
+  investments.annual_rate,
+  investments.estimated_return,
+  investments.is_liquidated,
+  investments.liquidation_date,
+  investments.actual_return
+from public.investments as investments
+where investments.user_id = (select auth.uid());
+
+-- Savings goals that were not deleted. current_amount is what they hold today, in currency:
+-- there is no history of deposits.
+create view agent.savings_goals with (security_invoker = true) as
+select
+  goals.id,
+  goals.name::text as name,
+  goals.category::text as category,
+  goals.target_amount,
+  coalesce(goals.current_amount, 0) as current_amount,
+  goals.currency,
+  goals.deadline,
+  (goals.created_at at time zone 'America/Argentina/Buenos_Aires')::date as created_on
+from public.expense_plans as goals
+where goals.user_id = (select auth.uid())
+  and goals.deleted_at is null;
+
+create view agent.cards with (security_invoker = true) as
+select cards.id, cards.name::text as name, cards.network::text as network
+from public.cards as cards
+where cards.user_id = (select auth.uid());
+
+-- Card purchases in installments. total_amount and monthly_amount in the base currency.
+create view agent.card_purchases with (security_invoker = true) as
+select
+  purchases.id,
+  purchases.card_id,
+  purchases.description,
+  purchases.category::text as category,
+  purchases.total_amount,
+  purchases.monthly_amount,
+  purchases.installments,
+  purchases.start_date,
+  purchases.currency,
+  purchases.original_amount
+from public.credit_purchases as purchases
+where purchases.user_id = (select auth.uid());
+
+-- Each installment of a card purchase. Paying one writes a movement of type credit.
+create view agent.card_installments with (security_invoker = true) as
+select
+  installments.id,
+  installments.credit_purchase_id as purchase_id,
+  installments.installment_number as number,
+  installments.due_date,
+  installments.amount,
+  installments.currency,
+  installments.original_amount,
+  installments.paid,
+  installments.paid_date
+from public.credit_installments as installments
+join public.credit_purchases as purchases on purchases.id = installments.credit_purchase_id
+where purchases.user_id = (select auth.uid());
+
+-- Loans. loan_type: given (the person lent) or received (the person borrowed).
+create view agent.loans with (security_invoker = true) as
+select
+  loans.id,
+  loans.loan_type::text as loan_type,
+  loans.counterparty_name::text as counterparty,
+  loans.description,
+  loans.principal_amount,
+  loans.interest_rate,
+  loans.total_amount,
+  loans.installments_count,
+  loans.status::text as status,
+  loans.start_date,
+  loans.due_date,
+  loans.currency,
+  loans.original_amount
+from public.loans as loans
+where loans.user_id = (select auth.uid());
+
+create view agent.loan_payments with (security_invoker = true) as
+select
+  payments.id,
+  payments.loan_id,
+  payments.payment_number as number,
+  payments.due_date,
+  payments.amount,
+  payments.currency,
+  payments.original_amount,
+  payments.paid,
+  payments.paid_date
+from public.loan_payments as payments
+join public.loans as loans on loans.id = payments.loan_id
+where loans.user_id = (select auth.uid());
+
+-- Fixed services (rent, electricity...). mode and due_day as the app keeps them.
+create view agent.services with (security_invoker = true) as
+select
+  services.id,
+  services.name::text as name,
+  services.amount,
+  services.currency,
+  services.original_amount,
+  services.due_day,
+  services.mode::text as mode,
+  services.is_active,
+  services.notes
+from public.services as services
+where services.user_id = (select auth.uid());
+
+-- Scanned receipts and their products.
+create view agent.tickets with (security_invoker = true) as
+select tickets.id, tickets.store_name, tickets.total_amount, tickets.ticket_date, tickets.notes
+from public.tickets as tickets
+where tickets.user_id = (select auth.uid());
+
+create view agent.ticket_items with (security_invoker = true) as
+select
+  items.id,
+  items.ticket_id,
+  items.product_name,
+  items.quantity,
+  items.unit_price,
+  items.total_price,
+  items.category
+from public.ticket_items as items
+join public.tickets as tickets on tickets.id = items.ticket_id
+where tickets.user_id = (select auth.uid());
+
+-- Rates of other currencies, the same for everybody: pesos for one unit, by day and type.
+create view agent.exchange_rates with (security_invoker = true) as
+select rates.rate_date, rates.currency, rates.rate_type, rates.ars_per_unit
+from public.exchange_rates as rates;
+
+revoke all on all tables in schema agent from public, anon, authenticated, service_role;
+grant select on all tables in schema agent to authenticated;
+
+-- One SELECT of the agent over the views above, as rows of JSON. At most `max_rows` + 1 rows
+-- come back, so the caller can tell that some did not fit.
+create function public.agent_query(query text, max_rows integer default 200)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = agent, pg_catalog
+as $$
+declare
+  me uuid := auth.uid();
+  claims text := pg_catalog.current_setting('request.jwt.claims', true);
+  runner name := current_user;
+  answer jsonb;
+begin
+  if me is null then
+    raise exception 'agent_query needs a signed-in person' using errcode = '42501';
+  end if;
+  if max_rows is null or max_rows < 1 or max_rows > 500 then
+    raise exception 'max_rows goes from 1 to 500' using errcode = '22023';
+  end if;
+
+  -- From here on nothing can write, whatever the query calls: Postgres refuses to turn a
+  -- transaction back to read-write once it has run a query.
+  perform pg_catalog.set_config('transaction_read_only', 'on', true);
+
+  -- The line breaks keep a trailing -- comment of the query from hiding the rest.
+  execute pg_catalog.format(
+    'select coalesce(pg_catalog.jsonb_agg(pg_catalog.to_jsonb(found)), ''[]''::jsonb) from (select * from (%s%s%s) as asked limit %s) as found',
+    E'\n', query, E'\n', max_rows + 1
+  )
+  into answer;
+
+  if auth.uid() is distinct from me
+    or current_user <> runner
+    or pg_catalog.current_setting('request.jwt.claims', true) is distinct from claims then
+    raise exception 'agent_query: the query changed who runs it' using errcode = '42501';
+  end if;
+
+  return answer;
+end;
+$$;
+
+revoke all on function public.agent_query(text, integer) from public, anon, authenticated, service_role;
+grant execute on function public.agent_query(text, integer) to authenticated;

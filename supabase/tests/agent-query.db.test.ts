@@ -1,0 +1,133 @@
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { createAdminClient, createAnonClient, createTestUser, deleteTestUser } from '@/lib/testing/supabase-local';
+import type { TestUser } from '@/lib/testing/supabase-local';
+import type { LocalStack } from '@/scripts/local-supabase';
+
+// public.agent_query against the local stack, each person through their own client: the SQL
+// of the agent reads the views of the person, never anybody else's records, and never writes.
+// The server checks the SQL first (lib/agent/tools/sql-guard.ts); these queries skip that
+// check on purpose, to prove what the database refuses by itself.
+
+let stack: LocalStack;
+let alice: TestUser;
+let bob: TestUser;
+
+function movement(user: TestUser, type: string, amount: number, date: string) {
+  return {
+    user_id: user.id,
+    type,
+    amount,
+    original_amount: amount,
+    currency: 'ARS',
+    base_currency: 'ARS',
+    exchange_rate: 1,
+    category: type === 'income' ? 'Salario' : 'Comida',
+    description: `${type} ${date}`,
+    date,
+  };
+}
+
+beforeAll(async () => {
+  stack = inject('localStack');
+  alice = await createTestUser(stack);
+  bob = await createTestUser(stack);
+  const admin = createAdminClient(stack);
+  const { error } = await admin.from('transactions').insert([
+    movement(alice, 'income', 1000, '2026-10-01'),
+    movement(alice, 'expense', 300, '2026-10-15'),
+    movement(alice, 'income', 1000, '2026-11-01'),
+    movement(alice, 'expense', 500, '2026-11-20'),
+    movement(alice, 'credit', 100, '2026-11-25'),
+    movement(bob, 'income', 99_999, '2026-11-01'),
+  ]);
+  if (error) throw new Error(error.message);
+});
+
+afterAll(async () => {
+  await deleteTestUser(stack, alice);
+  await deleteTestUser(stack, bob);
+});
+
+async function query(user: TestUser, sql: string, maxRows?: number) {
+  return user.client.rpc('agent_query', { query: sql, ...(maxRows ? { max_rows: maxRows } : {}) });
+}
+
+describe('agent_query', () => {
+  it('adds up in SQL over the movements of the caller only', async () => {
+    const { data, error } = await query(
+      alice,
+      `select avg(net) as average
+         from (select month,
+                      sum(case when type = 'income' then amount else -amount end) as net
+                 from movements
+                group by month) as months`
+    );
+
+    expect(error).toBeNull();
+    // October 1000 - 300 = 700, November 1000 - 500 - 100 = 400: (700 + 400) / 2.
+    expect(data).toEqual([{ average: 550 }]);
+  });
+
+  it('never shows the records of another person, not even through the tables', async () => {
+    const views = await query(alice, 'select count(*) as movements from movements');
+    const table = await query(alice, 'select count(*) as movements from public.transactions');
+
+    expect(views.data).toEqual([{ movements: 5 }]);
+    expect(table.data).toEqual([{ movements: 5 }]);
+  });
+
+  it('returns at most max_rows + 1 rows, so the caller can tell some did not fit', async () => {
+    const { data, error } = await query(alice, 'select id from movements order by date', 2);
+
+    expect(error).toBeNull();
+    expect(data).toHaveLength(3);
+  });
+
+  it('refuses a query that changes the person it runs as', async () => {
+    const claims = JSON.stringify({ sub: bob.id, role: 'authenticated' });
+    const { data, error } = await query(
+      alice,
+      `select set_config('request.jwt.claims', '${claims}', true) as claims,
+              (select sum(amount) from movements) as total`
+    );
+
+    expect(data).toBeNull();
+    expect(error?.message).toContain('changed who runs it');
+  });
+
+  it('refuses a query that changes the role it runs as', async () => {
+    const { data, error } = await query(alice, `select set_config('role', 'service_role', true) as role`);
+
+    expect(data).toBeNull();
+    expect(error?.message).toContain('changed who runs it');
+  });
+
+  it('never writes, not even by turning the transaction back to read-write', async () => {
+    const admin = createAdminClient(stack);
+    const before = await admin.from('cards').select('id', { count: 'exact', head: true }).eq('user_id', alice.id);
+
+    const writes = await Promise.all([
+      query(alice, `select set_config('transaction_read_only', 'off', true) as mode`),
+      query(alice, `insert into public.cards (user_id, name, network) values ('${alice.id}', 'X', 'visa') returning id`),
+      // Closes the wrapping query, deletes, and reopens it so the whole text is valid SQL.
+      query(
+        alice,
+        `select 1 as one) as asked limit 1) as found; delete from public.cards where user_id = '${alice.id}'; select * from (select * from (select 1 as one`
+      ),
+    ]);
+
+    const after = await admin.from('cards').select('id', { count: 'exact', head: true }).eq('user_id', alice.id);
+    for (const write of writes) {
+      expect(write.data).toBeNull();
+      expect(write.error).not.toBeNull();
+    }
+    expect(after.count).toBe(before.count);
+  });
+
+  it('is not open to anonymous callers', async () => {
+    const { data, error } = await createAnonClient(stack).rpc('agent_query', { query: 'select 1 as one' });
+
+    expect(data).toBeNull();
+    expect(error).not.toBeNull();
+  });
+});
