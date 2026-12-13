@@ -1,12 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { err } from "@/lib/result";
 import type { LlmPort, LlmUsage } from "@/lib/ai/llm-port";
 import { callsTool, failsWith, scriptedLlm, writes } from "@/lib/ai/testing/scripted-llm";
 import type { ScriptedAnswer } from "@/lib/ai/testing/scripted-llm";
+import { warmAgentSql } from "@/lib/agent/tools/in-memory-agent-sql";
 import { isLocalDate } from "@/lib/agent/tools/local-time";
 import { runEval } from "./cli";
 import type { EvalOptions } from "./cli";
@@ -56,6 +57,10 @@ async function scripted(id: string, script: (seeded: Seeded) => ScriptedAnswer[]
   if (!run) throw new Error("The case did not run");
   return run;
 }
+
+
+// query_database runs on PGlite: started once, before the cases that need it.
+beforeAll(() => warmAgentSql(), 30_000);
 
 describe("the cases of the eval", () => {
   it("cover each situation that the agent must handle, with ids of their own", () => {
@@ -308,7 +313,7 @@ describe("the command", () => {
     );
 
     expect(stderr).toBe("");
-    expect(lineOf(stdout, "Total:")).toBe("Total: 2/2 cases passed, score 1.00 (threshold 0.90): passes");
+    expect(lineOf(stdout, "Total:")).toBe("Total: 4/4 cases passed, score 1.00 (threshold 0.90): passes");
     expect(status).toBe(0);
   });
 });

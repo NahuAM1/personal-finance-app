@@ -9,6 +9,8 @@ import type { MarketData } from "./market-data";
 import type { WebSearch } from "./market-tools";
 import type { RateSource } from "./money";
 import { SupabaseFinance } from "./supabase-finance";
+import { SupabaseAgentSql } from "./supabase-agent-sql";
+import type { AgentSql } from "./sql-ports";
 import type { FinanceStore } from "./finance-ports";
 
 // What the tools use in the app. The route of the agent (T7) passes the person's own client:
@@ -30,6 +32,7 @@ export const serverRates: RateSource = {
 export interface ServerToolStores {
   finance: FinanceStore;
   rates: RateSource;
+  sql: AgentSql;
   market: MarketData;
   search: WebSearch;
 }
@@ -38,6 +41,7 @@ export function serverToolStores(personClient: SupabaseClient<Database>): Server
   return {
     finance: new SupabaseFinance(personClient),
     rates: serverRates,
+    sql: new SupabaseAgentSql(personClient),
     market: createMarketData((url, { signal, headers }) => fetch(url, { signal, headers, cache: "no-store" })),
     search: searchWebOrFail,
   };

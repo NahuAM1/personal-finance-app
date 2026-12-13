@@ -53,7 +53,7 @@ describe("checkAgentSql accepts", () => {
              extract(month from gs) as month_number,
              to_char(gs, 'YYYY-MM') as month,
              lag(gs) over (order by gs) as previous,
-             date_trunc('month', current_date) as this_month
+             date_trunc('month', date '2026-12-13') as this_month
         from generate_series(date '2026-01-01', date '2026-12-01', interval '1 month') as gs
        left join agent.movements m on m.month = to_char(gs, 'YYYY-MM')
        where m.description ilike '%café%' or m.id is null
@@ -110,6 +110,12 @@ describe("checkAgentSql refuses", () => {
     await refusal(`select * from dblink('host=x', 'select 1') as t(a int)`);
     await refusal(`select lo_import('/etc/passwd')`);
     await refusal(`select * from movements m where m.amount > (select count(*) from pg_stat_activity)`);
+  });
+
+  it("today from the clock of the database: the days come from <now>, written out", async () => {
+    expect(await refusal(`select * from movements where date = current_date`)).toContain("<now>");
+    await refusal(`select now() as today`);
+    await refusal(`select localtimestamp as today`);
   });
 
   it("locks, SELECT INTO, casts to system types and schema-qualified operators", async () => {

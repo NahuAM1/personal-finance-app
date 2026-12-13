@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ok } from "@/lib/result";
+import type { JsonObject } from "@/lib/ai/chat-message";
+import { err, ok } from "@/lib/result";
 import { defineTool, lineOfText, maybe } from "@/lib/ai/agent-tool";
 import type { AgentTool } from "@/lib/ai/agent-tool";
 import {
@@ -12,6 +13,9 @@ import {
 } from "./describe";
 import { MOVEMENT_TYPES } from "./finance-ports";
 import type { FinanceStore, Installment } from "./finance-ports";
+import { describeAgentSchema } from "./agent-schema";
+import { MAX_SQL_CHARS, checkAgentSql } from "./sql-guard";
+import type { AgentSql } from "./sql-ports";
 import { periodShape, resolvePeriod } from "./when";
 import { filterCategoryOf, unavailable } from "./tool-parts";
 
@@ -21,6 +25,18 @@ import { filterCategoryOf, unavailable } from "./tool-parts";
 const MAX_LISTED = 50;
 const DEFAULT_LISTED = 20;
 const MAX_RECORDS = 100;
+/** Rows of one answer of query_database: enough for months or categories, not for a dump. */
+const MAX_QUERY_ROWS = 100;
+/** About 5,000 tokens of rows. */
+const MAX_QUERY_CHARS = 20_000;
+
+const QUERY_DESCRIPTION = `Runs one read-only PostgreSQL 17 SELECT over the person's own records and answers its rows. Use it for any question about their money that the blocks do not answer: any period of their whole history, averages, differences, comparisons between months, balances at a day, joins.
+- Write every sum, average, difference, percentage or balance in the SQL (sum, avg, count, group by, filter, window functions, subqueries): never add up or average rows yourself.
+- Days are calendar days in Argentina. Write them as 'YYYY-MM-DD', taken from <now>: there is no current_date nor now(). "Los últimos N meses" are the N full months before the current one, unless they say to include this one.
+- Alias every column with a clear name. At most ${MAX_QUERY_ROWS} rows come back: group or aggregate instead of listing.
+- Spending is type expense plus type credit. Total balance at a day = income - expense - credit of the movements up to that day. Liquid balance at a day = total balance - amount of the investments active that day - current_amount of the savings goals (in their currency; for a past day only today's amount of the goals created by then is known, so call it approximate).
+- Only these views exist, each with the records of this person only:
+${describeAgentSchema()}`;
 
 const filterShape = {
   type: maybe(z.enum(MOVEMENT_TYPES)).describe("credit: payments of card installments. Leave it out for all."),
@@ -37,8 +53,39 @@ function dueByCurrency(installments: readonly Installment[]): { currency: string
   return [...totals].sort(([a], [b]) => a.localeCompare(b)).map(([currency, total]) => ({ currency, total: total / 100 }));
 }
 
-export function createQueryTools(finance: FinanceStore): AgentTool[] {
+/** The rows that fit in an answer, and whether some were left out. */
+function fitted(rows: readonly JsonObject[]): { rows: JsonObject[]; truncated: boolean } {
+  const kept: JsonObject[] = [];
+  let chars = 0;
+  for (const row of rows.slice(0, MAX_QUERY_ROWS)) {
+    chars += JSON.stringify(row).length;
+    if (chars > MAX_QUERY_CHARS) break;
+    kept.push(row);
+  }
+  return { rows: kept, truncated: kept.length < rows.length };
+}
+
+export function createQueryTools(finance: FinanceStore, agentSql: AgentSql): AgentTool[] {
   return [
+    defineTool({
+      name: "query_database",
+      description: QUERY_DESCRIPTION,
+      inputSchema: z.strictObject({
+        sql: z.string().min(1).max(MAX_SQL_CHARS).describe("One SELECT over the views below."),
+      }),
+      async handle({ sql }, { userId }) {
+        const checked = await checkAgentSql(sql);
+        if (!checked.ok) return checked;
+        const answer = await agentSql.run(userId, checked.value, MAX_QUERY_ROWS);
+        if (!answer.ok) {
+          return answer.error.code === "refused"
+            ? err({ code: "invalid_input", message: `La base rechazó la consulta: ${answer.error.message}` })
+            : unavailable();
+        }
+        return ok(fitted(answer.value));
+      },
+    }),
+
     defineTool({
       name: "get_movements",
       description:

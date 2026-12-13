@@ -4,6 +4,7 @@ import type { UsageRecord } from "@/lib/ai/features/usage-record";
 import type { ChatRequest, LlmConnection, LlmPort } from "@/lib/ai/llm-port";
 import type { PersonAi } from "@/lib/ai/person-ai";
 import type { KeyFailure, StoredKey } from "@/lib/ai/stored-key";
+import { InMemoryAgentSql } from "@/lib/agent/tools/in-memory-agent-sql";
 import { InMemoryFinance } from "@/lib/agent/tools/in-memory-finance";
 import { InMemoryMemory } from "@/lib/agent/tools/in-memory-memory";
 import { instantOf } from "@/lib/agent/tools/local-time";
@@ -150,6 +151,7 @@ async function runCase(one: FinanceCase, connection: LlmConnection, modelOf: Mod
       finance,
       facts: memory,
       rates: FAKE_RATES,
+      sql: new InMemoryAgentSql(finance),
       market: FAKE_MARKET,
       search: fakeSearch,
       findAi: async () => ok(ai),

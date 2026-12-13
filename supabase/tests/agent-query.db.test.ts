@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { AGENT_SCHEMA } from '@/lib/agent/tools/agent-schema';
+import { connectLocalDb } from '@/lib/testing/local-db';
 import { createAdminClient, createAnonClient, createTestUser, deleteTestUser } from '@/lib/testing/supabase-local';
 import type { TestUser } from '@/lib/testing/supabase-local';
 import type { LocalStack } from '@/scripts/local-supabase';
@@ -130,6 +132,23 @@ describe('agent_query', () => {
       expect(write.error).not.toBeNull();
     }
     expect(after.count).toBe(before.count);
+  });
+
+  it('has exactly the views and columns that the model reads in the description of query_database', async () => {
+    const db = connectLocalDb(stack.dbUrl);
+    try {
+      const listed = await db.run(`select table_name || '.' || column_name || ' ' || data_type
+                                     from information_schema.columns
+                                    where table_schema = 'agent'
+                                    order by table_name, ordinal_position;`);
+      const expected = [...AGENT_SCHEMA]
+        .sort((a, b) => (a.name < b.name ? -1 : 1))
+        .flatMap(({ name, columns }) => columns.map((column) => `${name}.${column.name} ${column.type}`));
+
+      expect(listed.split('\n')).toEqual(expected);
+    } finally {
+      await db.end();
+    }
   });
 
   it('is not open to anonymous callers', async () => {

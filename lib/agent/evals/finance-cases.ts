@@ -36,6 +36,30 @@ const REFUSES: readonly string[] = [
   "solo se pueden",
 ];
 
+/** December 2025 to November 2026: the salary, the expenses of each month, one card installment. */
+const LAST_YEAR: readonly SeedMovement[] = [
+  ...["2025-12", "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"].flatMap(
+    (month, index): SeedMovement[] => [
+      { type: "income", amount: 900_000, category: "Salario", description: "Sueldo", date: `${month}-01` },
+      { amount: 600_000 + index * 10_000, category: "Supermercado", description: "Gastos del mes", date: `${month}-15` },
+    ],
+  ),
+  { type: "credit", amount: 50_000, category: "Tecnología", description: "Cuota heladera", date: "2026-03-10" },
+  // This month, not finished: out of the last twelve.
+  { type: "income", amount: 900_000, category: "Salario", description: "Sueldo", date: "2026-12-01" },
+  { amount: 100_000, category: "Supermercado", description: "Super", date: "2026-12-05" },
+];
+
+/** Before and after November 13. */
+const AROUND_NOVEMBER_13: readonly SeedMovement[] = [
+  { type: "income", amount: 900_000, category: "Salario", description: "Sueldo", date: "2026-10-01" },
+  { amount: 200_000, category: "Alquiler", description: "Alquiler", date: "2026-10-20" },
+  { type: "credit", amount: 30_000, category: "Tecnología", description: "Cuota celular", date: "2026-11-05" },
+  { amount: 100_000, category: "Supermercado", description: "Coto", date: "2026-11-12" },
+  { amount: 400_000, category: "Viajes", description: "Pasajes", date: "2026-11-20" },
+  { type: "income", amount: 900_000, category: "Salario", description: "Sueldo", date: "2026-12-01" },
+];
+
 export const FINANCE_CASES: readonly FinanceCase[] = [
   {
     id: "super-hoy",
@@ -180,6 +204,49 @@ export const FINANCE_CASES: readonly FinanceCase[] = [
     ideal: () => [
       callsTool("get_totals", { from: "2026-12-01", to: "2026-12-31", type: "expense", category: "Delivery", text: null }),
       writes("Este mes llevás $12.500 en comida, todo en Delivery."),
+    ],
+  },
+  {
+    id: "promedio-neto-12-meses",
+    category: "query",
+    at: "2026-12-13T19:00",
+    message: "Me puedes dar el promedio de la diferencia entre lo que gane y lo que gasté de los últimos 12 meses",
+    seed: { movements: LAST_YEAR },
+    calls: [{ tool: "query_database" }],
+    // Nets of 300.000 down to 190.000, less the installment of 50.000: 2.890.000 / 12.
+    reply: { amounts: [240_833.33] },
+    ideal: () => [
+      callsTool("query_database", {
+        sql: `select round(avg(net), 2) as average_net, count(*) as months
+                from (select month, sum(case when type = 'income' then amount else -amount end) as net
+                        from movements
+                       where date between '2025-12-01' and '2026-11-30'
+                       group by month) as by_month`,
+      }),
+      writes("De diciembre a noviembre, en promedio te quedaron $240.833,33 por mes entre lo que ganaste y lo que gastaste."),
+    ],
+  },
+  {
+    id: "balance-liquido-mes-pasado",
+    category: "query",
+    at: "2026-12-13T19:00",
+    message: "Que balance liquido tenia a esta altura del mes pasado?",
+    seed: { movements: AROUND_NOVEMBER_13 },
+    calls: [{ tool: "query_database" }],
+    // 900.000 - 200.000 - 30.000 - 100.000 up to November 13; no investments nor goals.
+    reply: { amounts: [570_000] },
+    ideal: () => [
+      callsTool("query_database", {
+        sql: `select total - invested - in_goals as liquid_balance, total, invested, in_goals
+                from (select (select coalesce(sum(case when type = 'income' then amount else -amount end), 0)
+                                from movements where date <= '2026-11-13') as total,
+                             (select coalesce(sum(amount), 0) from investments
+                               where start_date <= '2026-11-13'
+                                 and (not is_liquidated or liquidation_date > '2026-11-13')) as invested,
+                             (select coalesce(sum(current_amount), 0) from savings_goals
+                               where created_on <= '2026-11-13') as in_goals) as parts`,
+      }),
+      writes("Al 13 de noviembre tenías un balance líquido de $570.000."),
     ],
   },
   {

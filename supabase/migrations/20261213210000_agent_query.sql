@@ -108,7 +108,7 @@ from public.credit_installments as installments
 join public.credit_purchases as purchases on purchases.id = installments.credit_purchase_id
 where purchases.user_id = (select auth.uid());
 
--- Loans. loan_type: given (the person lent) or received (the person borrowed).
+-- Loans. loan_type: given (the person lent), received (the person borrowed) or payment_plan.
 create view agent.loans with (security_invoker = true) as
 select
   loans.id,

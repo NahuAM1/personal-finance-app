@@ -2,6 +2,7 @@ import { parse } from "libpg-query";
 import { err, ok } from "@/lib/result";
 import type { Result } from "@/lib/result";
 import type { ToolError } from "@/lib/ai/agent-tool";
+import { AGENT_SCHEMA } from "./agent-schema";
 
 // The first check of the SQL that the model writes for query_database, with the parser of
 // Postgres 17 itself: one SELECT, over the views of the schema `agent` (and its own common
@@ -11,20 +12,7 @@ import type { ToolError } from "@/lib/ai/agent-tool";
 // checks again in the database.
 
 /** The views of the schema `agent`: what the SQL of the agent may read. */
-export const AGENT_VIEWS: ReadonlySet<string> = new Set([
-  "movements",
-  "investments",
-  "savings_goals",
-  "cards",
-  "card_purchases",
-  "card_installments",
-  "loans",
-  "loan_payments",
-  "services",
-  "tickets",
-  "ticket_items",
-  "exchange_rates",
-]);
+export const AGENT_VIEWS: ReadonlySet<string> = new Set(AGENT_SCHEMA.map(({ name }) => name));
 
 /** About a page of SQL: enough for any question, not for a dump. */
 export const MAX_SQL_CHARS = 4_000;
@@ -58,7 +46,6 @@ const NODES: ReadonlySet<string> = new Set([
   "CoalesceExpr",
   "MinMaxExpr",
   "SubLink",
-  "SQLValueFunction",
   "GroupingSet",
   "RowExpr",
   "Alias",
@@ -130,7 +117,6 @@ const FUNCTIONS: ReadonlySet<string> = new Set([
   "to_char",
   "to_date",
   "to_number",
-  "now",
   "timezone",
   "date_bin",
   "justify_days",
@@ -268,6 +254,9 @@ function commonTablesOf(tree: Tree, found: Set<string>): Set<string> {
 
 /** What is wrong with one node of the parse, or null. */
 function problemOf(node: string, fields: Branch, commonTables: ReadonlySet<string>): string | null {
+  if (node === "SQLValueFunction" || (node === "FuncCall" && catalogName(namesOf(fields.funcname)) === "now")) {
+    return "No hay fecha de hoy en la consulta: escribí los días como 'YYYY-MM-DD', tomados de <now>.";
+  }
   if (!NODES.has(node)) {
     return node.endsWith("Stmt")
       ? "Solo se puede hacer una consulta SELECT: nada que escriba ni cambie la base."
