@@ -9,9 +9,11 @@ import type { Database } from "@/types/database";
 import { sqlFailureOf } from "./sql-ports";
 import type { AgentSql, SqlFailure } from "./sql-ports";
 
-// query_database against Supabase: public.agent_query, on the person's own client, so the
-// policies of every table apply and it only reads the views of that person
-// (supabase/migrations/20261213210000_agent_query.sql).
+// query_database against Supabase: public.agent_query, which only the server may call, with
+// the client of the server. It runs the SQL as `authenticated` with the claims of the person,
+// so the policies of every table apply and it only reads the views of that person
+// (supabase/migrations/20261213210000_agent_query.sql). The SQL reaches it only after
+// sql-guard.ts let it through.
 
 /** Under the time of a tool; the database cuts a statement of `authenticated` at 8 s. */
 const QUERY_MS = 10_000;
@@ -19,12 +21,17 @@ const QUERY_MS = 10_000;
 const rowsSchema = z.array(jsonObjectSchema);
 
 export class SupabaseAgentSql implements AgentSql {
-  constructor(private readonly client: SupabaseClient<Database>) {}
+  /** Made on the first query: the client of the server, with the key of service_role. */
+  private readonly server: () => SupabaseClient<Database>;
 
-  async run(_userId: string, sql: string, maxRows: number): Promise<Result<JsonObject[], SqlFailure>> {
+  constructor(server: () => SupabaseClient<Database>) {
+    this.server = server;
+  }
+
+  async run(userId: string, sql: string, maxRows: number): Promise<Result<JsonObject[], SqlFailure>> {
     try {
-      const { data, error } = await this.client
-        .rpc("agent_query", { query: sql, max_rows: maxRows })
+      const { data, error } = await this.server()
+        .rpc("agent_query", { person: userId, query: sql, max_rows: maxRows })
         .abortSignal(AbortSignal.timeout(QUERY_MS));
       if (error) {
         const failure = sqlFailureOf(error.code, error.message);

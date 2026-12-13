@@ -5,10 +5,10 @@ import { createAdminClient, createAnonClient, createTestUser, deleteTestUser } f
 import type { TestUser } from '@/lib/testing/supabase-local';
 import type { LocalStack } from '@/scripts/local-supabase';
 
-// public.agent_query against the local stack, each person through their own client: the SQL
-// of the agent reads the views of the person, never anybody else's records, and never writes.
-// The server checks the SQL first (lib/agent/tools/sql-guard.ts); these queries skip that
-// check on purpose, to prove what the database refuses by itself.
+// public.agent_query against the local stack. Only the server calls it, for the person it
+// names: the SQL of the agent reads the views of that person, never anybody else's records,
+// and never writes. The server checks the SQL first (lib/agent/tools/sql-guard.ts); these
+// queries skip that check on purpose, to prove what the database refuses by itself.
 
 let stack: LocalStack;
 let alice: TestUser;
@@ -50,8 +50,13 @@ afterAll(async () => {
   await deleteTestUser(stack, bob);
 });
 
+/** As the server does it, for `user`. */
 async function query(user: TestUser, sql: string, maxRows?: number) {
-  return user.client.rpc('agent_query', { query: sql, ...(maxRows ? { max_rows: maxRows } : {}) });
+  return createAdminClient(stack).rpc('agent_query', {
+    person: user.id,
+    query: sql,
+    ...(maxRows ? { max_rows: maxRows } : {}),
+  });
 }
 
 describe('agent_query', () => {
@@ -151,10 +156,20 @@ describe('agent_query', () => {
     }
   });
 
-  it('is not open to anonymous callers', async () => {
-    const { data, error } = await createAnonClient(stack).rpc('agent_query', { query: 'select 1 as one' });
+  it('is only for the server: a signed-in person cannot send it SQL from the browser', async () => {
+    const person = await alice.client.rpc('agent_query', { person: alice.id, query: 'select 1 as one' });
+    const anonymous = await createAnonClient(stack).rpc('agent_query', { person: alice.id, query: 'select 1 as one' });
+
+    for (const call of [person, anonymous]) {
+      expect(call.data).toBeNull();
+      expect(call.error).not.toBeNull();
+    }
+  });
+
+  it('needs a person', async () => {
+    const { data, error } = await createAdminClient(stack).rpc('agent_query', { person: null, query: 'select 1 as one' });
 
     expect(data).toBeNull();
-    expect(error).not.toBeNull();
+    expect(error?.message).toContain('needs a person');
   });
 });

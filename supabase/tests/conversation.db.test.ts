@@ -92,7 +92,7 @@ function turnDeps(person: TestUser, llm: Pick<LlmPort, 'streamChat'>): StoredTur
     llm,
     finance: new SupabaseFinance(person.client),
     rates: RATES,
-    sql: new SupabaseAgentSql(person.client),
+    sql: new SupabaseAgentSql(() => createAdminClient(stack)),
     market: createMarketData(async () => new Response('[]')),
     search: async () => ok([]),
     findAi: async () => ok({ paidBy: 'person', own: OWN }),

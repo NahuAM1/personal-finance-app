@@ -2,13 +2,15 @@
 -- the schema `agent` holds one view per kind of record of the person, with the columns that
 -- answer questions and nothing internal, and public.agent_query runs one SELECT over them.
 --
--- The SQL comes from the model, so it is checked twice:
--- 1. The server parses it with the Postgres parser and only lets through one SELECT over these
---    views, with an allowlist of functions, operators and types (lib/agent/tools/sql-guard.ts).
---    That is what keeps it from calling set_config() to change who it runs as.
--- 2. Here it runs as its caller, so the policies of every table apply; the views name the person
---    of the session besides; the transaction turns read-only before it runs, so nothing it
---    calls can write; and it is refused when it changed who runs it.
+-- The SQL comes from the model, so:
+-- 1. Only the server calls agent_query (service_role), never a browser: every SQL that reaches
+--    it went through lib/agent/tools/sql-guard.ts, which parses it with the Postgres parser and
+--    only lets through one SELECT over these views, with an allowlist of functions, operators
+--    and types. That is what keeps it from calling set_config() to change who it runs as.
+-- 2. Here it runs as `authenticated` with the claims of the person the server names, so the
+--    policies of every table apply and the views name that person besides; the transaction
+--    turns read-only before it runs, so nothing it calls can write; and it is refused when it
+--    changed who it runs as.
 --
 -- Days are the days of Argentina, as the app writes them: nothing here goes through UTC.
 
@@ -184,9 +186,9 @@ from public.exchange_rates as rates;
 revoke all on all tables in schema agent from public, anon, authenticated, service_role;
 grant select on all tables in schema agent to authenticated;
 
--- One SELECT of the agent over the views above, as rows of JSON. At most `max_rows` + 1 rows
--- come back, so the caller can tell that some did not fit.
-create function public.agent_query(query text, max_rows integer default 200)
+-- One SELECT of the agent over the views above, for `person`, as rows of JSON. At most
+-- `max_rows` + 1 rows come back, so the caller can tell that some did not fit.
+create function public.agent_query(person uuid, query text, max_rows integer default 200)
 returns jsonb
 language plpgsql
 stable
@@ -196,17 +198,21 @@ set search_path = agent, pg_catalog
 set timezone to 'America/Argentina/Buenos_Aires'
 as $$
 declare
-  me uuid := auth.uid();
-  claims text := pg_catalog.current_setting('request.jwt.claims', true);
-  runner name := current_user;
+  claims text;
   answer jsonb;
 begin
-  if me is null then
-    raise exception 'agent_query needs a signed-in person' using errcode = '42501';
+  if person is null then
+    raise exception 'agent_query needs a person' using errcode = '22023';
   end if;
   if max_rows is null or max_rows < 1 or max_rows > 500 then
     raise exception 'max_rows goes from 1 to 500' using errcode = '22023';
   end if;
+
+  -- As the person, for the rest of this transaction: their policies, their auth.uid().
+  claims := pg_catalog.json_build_object('sub', person, 'role', 'authenticated')::text;
+  perform pg_catalog.set_config('request.jwt.claims', claims, true);
+  perform pg_catalog.set_config('request.jwt.claim.sub', person::text, true);
+  perform pg_catalog.set_config('role', 'authenticated', true);
 
   -- From here on nothing can write, whatever the query calls: Postgres refuses to turn a
   -- transaction back to read-write once it has run a query.
@@ -219,8 +225,8 @@ begin
   )
   into answer;
 
-  if auth.uid() is distinct from me
-    or current_user <> runner
+  if current_user <> 'authenticated'
+    or auth.uid() is distinct from person
     or pg_catalog.current_setting('request.jwt.claims', true) is distinct from claims then
     raise exception 'agent_query: the query changed who runs it' using errcode = '42501';
   end if;
@@ -229,5 +235,5 @@ begin
 end;
 $$;
 
-revoke all on function public.agent_query(text, integer) from public, anon, authenticated, service_role;
-grant execute on function public.agent_query(text, integer) to authenticated;
+revoke all on function public.agent_query(uuid, text, integer) from public, anon, authenticated, service_role;
+grant execute on function public.agent_query(uuid, text, integer) to service_role;
