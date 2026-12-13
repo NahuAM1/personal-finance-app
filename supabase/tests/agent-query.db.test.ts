@@ -83,6 +83,14 @@ describe('agent_query', () => {
     expect(data).toHaveLength(3);
   });
 
+  it('reads the days in the calendar of Argentina', async () => {
+    const { data, error } = await query(alice, `select current_date::text as today`);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+
+    expect(error).toBeNull();
+    expect(data).toEqual([{ today }]);
+  });
+
   it('refuses a query that changes the person it runs as', async () => {
     const claims = JSON.stringify({ sub: bob.id, role: 'authenticated' });
     const { data, error } = await query(

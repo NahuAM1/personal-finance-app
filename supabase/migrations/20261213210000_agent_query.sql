@@ -192,6 +192,8 @@ language plpgsql
 stable
 security invoker
 set search_path = agent, pg_catalog
+-- current_date, now() and date_trunc read the calendar of Argentina, as the app does.
+set timezone to 'America/Argentina/Buenos_Aires'
 as $$
 declare
   me uuid := auth.uid();
