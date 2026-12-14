@@ -8,8 +8,9 @@ import { AGENT_SCHEMA } from "./agent-schema";
 // Postgres 17 itself: one SELECT, over the views of the schema `agent` (and its own common
 // tables), with allowlisted functions, operators and types only. Anything it does not know
 // is refused. This is what keeps the SQL from calling set_config() to change the person or the
-// role it runs as; public.agent_query (supabase/migrations/20261213210000_agent_query.sql)
-// checks again in the database.
+// role it runs as: public.agent_query (supabase/migrations/20261213210000_agent_query.sql) runs
+// it read-only and as the person, but a query that changes the role and changes it back before
+// it ends goes unnoticed there, so this check is the boundary.
 
 /** The views of the schema `agent`: what the SQL of the agent may read. */
 export const AGENT_VIEWS: ReadonlySet<string> = new Set(AGENT_SCHEMA.map(({ name }) => name));
@@ -144,8 +145,6 @@ const FUNCTIONS: ReadonlySet<string> = new Set([
   "starts_with",
   "translate",
   "regexp_replace",
-  "lpad",
-  "rpad",
   "unnest",
 ]);
 
@@ -237,23 +236,59 @@ function catalogName(names: string[] | null): string | null {
   return null;
 }
 
-/** Every name the query gives to a common table, wherever it is. */
-function commonTablesOf(tree: Tree, found: Set<string>): Set<string> {
+/** The names that the query itself gives, wherever they are. */
+interface Scope {
+  /** The names of its common tables (WITH). */
+  commonTables: Set<string>;
+  /**
+   * The functions in FROM, by the name they are read with (their alias, or the name of the
+   * function), with the names of their columns that its alias writes out. A name that is not one
+   * of them is not a column: Postgres reads f.name as the call name(f), so `u.current_setting`
+   * over `unnest(...) as u` would be current_setting(u). Two functions with the same name keep
+   * only the names that both write out.
+   */
+  functionColumns: Map<string, Set<string>>;
+}
+
+function wordsOf(list: Tree | undefined): string[] {
+  return namesOf(list) ?? [];
+}
+
+function addFunctionRange(range: Branch, scope: Scope): void {
+  const alias = isBranch(range.alias) ? range.alias : null;
+  const columns = new Set(wordsOf(alias?.colnames));
+  const names =
+    alias !== null && typeof alias.aliasname === "string"
+      ? [alias.aliasname]
+      : (Array.isArray(range.functions) ? range.functions : []).flatMap((pair) => {
+          const items = isBranch(pair) && isBranch(pair.List) && Array.isArray(pair.List.items) ? pair.List.items : [];
+          const call = isBranch(items[0]) && isBranch(items[0].FuncCall) ? items[0].FuncCall : null;
+          const words = wordsOf(call?.funcname);
+          return words.length > 0 ? [words[words.length - 1]] : [];
+        });
+  for (const name of names) {
+    const known = scope.functionColumns.get(name);
+    scope.functionColumns.set(name, known ? new Set([...known].filter((column) => columns.has(column))) : columns);
+  }
+}
+
+function scopeOf(tree: Tree, scope: Scope): Scope {
   if (Array.isArray(tree)) {
-    for (const item of tree) commonTablesOf(item, found);
+    for (const item of tree) scopeOf(item, scope);
   } else if (isBranch(tree)) {
     for (const [key, value] of Object.entries(tree)) {
       if (key === "CommonTableExpr" && isBranch(value) && typeof value.ctename === "string") {
-        found.add(value.ctename);
+        scope.commonTables.add(value.ctename);
       }
-      commonTablesOf(value, found);
+      if (key === "RangeFunction" && isBranch(value)) addFunctionRange(value, scope);
+      scopeOf(value, scope);
     }
   }
-  return found;
+  return scope;
 }
 
 /** What is wrong with one node of the parse, or null. */
-function problemOf(node: string, fields: Branch, commonTables: ReadonlySet<string>): string | null {
+function problemOf(node: string, fields: Branch, scope: Scope): string | null {
   if (node === "SQLValueFunction" || (node === "FuncCall" && catalogName(namesOf(fields.funcname)) === "now")) {
     return "No hay fecha de hoy en la consulta: escribí los días como 'YYYY-MM-DD', tomados de <now>.";
   }
@@ -276,10 +311,19 @@ function problemOf(node: string, fields: Branch, commonTables: ReadonlySet<strin
         fields.catalogname === undefined &&
         AGENT_VIEWS.has(relation) &&
         (schema === null || schema === "agent");
-      const own = schema === null && commonTables.has(relation);
+      const own = schema === null && scope.commonTables.has(relation);
       if (known || own) return null;
       const name = schema === null ? relation : `${schema}.${relation}`;
       return `No existe ${name}. Solo se puede leer de: ${VIEW_LIST}.`;
+    }
+    case "ColumnRef": {
+      const words = wordsOf((Array.isArray(fields.fields) ? fields.fields : []).filter((field) => !(isBranch(field) && "A_Star" in field)));
+      const ending = Array.isArray(fields.fields) ? fields.fields[fields.fields.length - 1] : undefined;
+      if (words.length < 2 || (isBranch(ending) && "A_Star" in ending)) return null;
+      const [owner, column] = words.slice(-2);
+      const columns = scope.functionColumns.get(owner);
+      if (columns === undefined || columns.has(column)) return null;
+      return `${owner}.${column} no se puede leer: ${owner} es una función en FROM. Nombrá sus columnas en el alias, como generate_series(...) as ${owner}(valor), y leé ${owner}.valor; o usá ${owner} solo.`;
     }
     case "FuncCall": {
       const names = namesOf(fields.funcname);
@@ -317,10 +361,10 @@ function problemOf(node: string, fields: Branch, commonTables: ReadonlySet<strin
   }
 }
 
-function firstProblem(tree: Tree, commonTables: ReadonlySet<string>): string | null {
+function firstProblem(tree: Tree, scope: Scope): string | null {
   if (Array.isArray(tree)) {
     for (const item of tree) {
-      const problem = firstProblem(item, commonTables);
+      const problem = firstProblem(item, scope);
       if (problem) return problem;
     }
     return null;
@@ -331,10 +375,10 @@ function firstProblem(tree: Tree, commonTables: ReadonlySet<string>): string | n
     // as a field, so it is checked as a TypeName here.
     const node = /^[A-Z]/.test(key) ? key : key === "typeName" ? "TypeName" : null;
     if (node !== null && isBranch(value)) {
-      const problem = problemOf(node, value, commonTables);
+      const problem = problemOf(node, value, scope);
       if (problem) return problem;
     }
-    const problem = firstProblem(value, commonTables);
+    const problem = firstProblem(value, scope);
     if (problem) return problem;
   }
   return null;
@@ -370,7 +414,7 @@ export async function checkAgentSql(sql: string): Promise<Result<string, ToolErr
     return refuse("Solo se puede hacer una consulta SELECT: nada que escriba ni cambie la base.");
   }
 
-  const problem = firstProblem(only.stmt, commonTablesOf(only.stmt, new Set()));
+  const problem = firstProblem(only.stmt, scopeOf(only.stmt, { commonTables: new Set(), functionColumns: new Map() }));
   if (problem) return refuse(problem);
 
   const location = typeof only.stmt_location === "number" ? only.stmt_location : 0;

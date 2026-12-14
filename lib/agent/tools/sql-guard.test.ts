@@ -71,6 +71,13 @@ describe("checkAgentSql accepts", () => {
       having count(*) > 0`);
   });
 
+  it("the columns of a function in FROM, by its own value or by the names of its alias", async () => {
+    await accepted(`select g from generate_series(1, 3) g`);
+    await accepted(`select g.n, g.n * 2 as twice from generate_series(1, 3) as g(n)`);
+    await accepted(`select u.word, u.position from unnest(array['a', 'b']) with ordinality as u(word, position)`);
+    await accepted(`select m.amount from movements m`);
+  });
+
   it("only the statement: without a trailing semicolon, counting accents right", async () => {
     expect(await accepted("select * from movements where description = 'Café con Añá';  ")).toBe(
       "select * from movements where description = 'Café con Añá'",
@@ -110,6 +117,25 @@ describe("checkAgentSql refuses", () => {
     await refusal(`select * from dblink('host=x', 'select 1') as t(a int)`);
     await refusal(`select lo_import('/etc/passwd')`);
     await refusal(`select * from movements m where m.amount > (select count(*) from pg_stat_activity)`);
+    // Padding builds a string of any size in one call.
+    await refusal(`select length(lpad('x', 50000000)) as size`);
+  });
+
+  it("a function reached as a column of a function in FROM, which Postgres calls with its value", async () => {
+    // u.current_setting is current_setting(u) when u has no such column: no FuncCall in the parse.
+    expect(await refusal(`select u.current_setting from unnest(array['x']) as u`)).toContain("u.current_setting");
+    await refusal(`select g.pg_sleep from generate_series(1,1) as g`);
+    await refusal(`select u.ts_stat from unnest(array['select 1']) as u`);
+    await refusal(`select g.pg_get_functiondef from generate_series(1,1) as g`);
+    await refusal(`select g.pg_advisory_lock from generate_series(1,1) as g`);
+    await refusal(`with c as (select 'x'::text as k) select x.current_setting from c, unnest(array[c.k]) as x`);
+    await refusal(`select unnest.current_setting from unnest(array['x'])`);
+    await refusal(`select x.current_setting from rows from (unnest(array['x'])) as x`);
+    await refusal(`select m.amount from movements m, lateral unnest(array['x']) as u(v) where u.current_setting is not null`);
+    // The same alias as a view in one scope and a function in another is refused too.
+    await refusal(`select (select g.current_setting from unnest(array['x']) as g) from movements g`);
+    // (value).function is the same call.
+    await refusal(`select ('x'::text).current_setting`);
   });
 
   it("today from the clock of the database: the days come from <now>, written out", async () => {

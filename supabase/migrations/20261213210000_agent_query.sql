@@ -196,6 +196,8 @@ security invoker
 set search_path = agent, pg_catalog
 -- current_date, now() and date_trunc read the calendar of Argentina, as the app does.
 set timezone to 'America/Argentina/Buenos_Aires'
+-- The guard parsed the SQL with backslashes as plain characters: so does the database.
+set standard_conforming_strings to on
 as $$
 declare
   claims text;

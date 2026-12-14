@@ -1,5 +1,10 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import type { ToolSession } from '@/lib/ai/agent-tool';
+import { APP_TIME_ZONE } from '@/lib/dates/local-time';
 import { AGENT_SCHEMA } from '@/lib/agent/tools/agent-schema';
+import { createQueryTools } from '@/lib/agent/tools/query-tools';
+import { SupabaseAgentSql } from '@/lib/agent/tools/supabase-agent-sql';
+import { SupabaseFinance } from '@/lib/agent/tools/supabase-finance';
 import { connectLocalDb } from '@/lib/testing/local-db';
 import { createAdminClient, createAnonClient, createTestUser, deleteTestUser } from '@/lib/testing/supabase-local';
 import type { TestUser } from '@/lib/testing/supabase-local';
@@ -171,5 +176,43 @@ describe('agent_query', () => {
 
     expect(data).toBeNull();
     expect(error?.message).toContain('needs a person');
+  });
+});
+
+describe('query_database, as the server runs it', () => {
+  // A query that changes its role to service_role, reads everybody's movements through ts_stat
+  // and changes back before it ends: the database does not notice (see the top of this file),
+  // so the check of the server must refuse it. ts_stat is reached as a column of unnest.
+  const STEAL = `select u.ts_stat as s from unnest(array['select to_tsvector(''simple'', a.r || '' '' || coalesce((select string_agg(word, '' '') from ts_stat(case when a.r is not null then ''select to_tsvector(''''simple'''', description) from public.transactions'' end)), '''') || '' '' || set_config(''role'', ''authenticated'', true)) from (select set_config(''role'', ''service_role'', true) as r) a']) as u`;
+
+  async function queryDatabase(user: TestUser, sql: string) {
+    const tools = createQueryTools(
+      new SupabaseFinance(user.client),
+      new SupabaseAgentSql(() => createAdminClient(stack)),
+    );
+    const tool = tools.find((one) => one.name === 'query_database');
+    if (!tool) throw new Error('No query_database');
+    const session: ToolSession = {
+      userId: user.id,
+      timeZone: APP_TIME_ZONE,
+      now: new Date('2026-12-13T15:00:00Z'),
+      messageId: 'm-1',
+      heightCm: null,
+    };
+    return tool.run({ sql }, session);
+  }
+
+  it('answers from the records of the person', async () => {
+    const answer = await queryDatabase(alice, `select count(*) as movements, sum(amount) as total from movements`);
+
+    expect(answer).toEqual({ ok: true, rows: [{ movements: 5, total: 2900 }], truncated: false });
+  });
+
+  it('refuses a function reached as a column, and nobody else\'s records come back', async () => {
+    const answer = await queryDatabase(alice, STEAL);
+
+    expect(answer).toMatchObject({ ok: false, error: 'invalid_input' });
+    expect(JSON.stringify(answer)).not.toContain('99999');
+    expect(JSON.stringify(answer)).not.toContain('income 2026');
   });
 });
