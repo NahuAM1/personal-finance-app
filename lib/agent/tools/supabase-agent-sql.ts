@@ -10,9 +10,9 @@ import { sqlFailureOf } from "./sql-ports";
 import type { AgentSql, SqlFailure } from "./sql-ports";
 
 // query_database against Supabase: public.agent_query, which only the server may call, with
-// the client of the server. It runs the SQL as `authenticated` with the claims of the person,
-// so the policies of every table apply and it only reads the views of that person
-// (supabase/migrations/20261213210000_agent_query.sql). The SQL reaches it only after
+// the client of the server. It copies the views of the person, as the person (their policies
+// apply), and runs the SQL over those copies as a role that reads nothing else and cannot change
+// role (supabase/migrations/20261213210000_agent_query.sql). The SQL reaches it only after
 // sql-guard.ts let it through.
 
 /** Under the time of a tool; the database cuts a statement of `authenticated` at 8 s. */

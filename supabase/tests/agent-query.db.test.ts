@@ -11,9 +11,10 @@ import type { TestUser } from '@/lib/testing/supabase-local';
 import type { LocalStack } from '@/scripts/local-supabase';
 
 // public.agent_query against the local stack. Only the server calls it, for the person it
-// names: the SQL of the agent reads the views of that person, never anybody else's records,
-// and never writes. The server checks the SQL first (lib/agent/tools/sql-guard.ts); these
-// queries skip that check on purpose, to prove what the database refuses by itself.
+// names: the SQL of the agent reads a copy of the views of that person, as a role that can
+// read nothing else and cannot change role, and never writes. The server checks the SQL first
+// (lib/agent/tools/sql-guard.ts); these queries skip that check on purpose, to prove what the
+// database refuses by itself.
 
 let stack: LocalStack;
 let alice: TestUser;
@@ -80,12 +81,15 @@ describe('agent_query', () => {
     expect(data).toEqual([{ average: 550 }]);
   });
 
-  it('never shows the records of another person, not even through the tables', async () => {
-    const views = await query(alice, 'select count(*) as movements from movements');
-    const table = await query(alice, 'select count(*) as movements from public.transactions');
+  it('reads the copies of the views of the person, and no table nor view of the database', async () => {
+    const copies = await query(alice, 'select count(*) as movements from movements');
 
-    expect(views.data).toEqual([{ movements: 5 }]);
-    expect(table.data).toEqual([{ movements: 5 }]);
+    expect(copies.data).toEqual([{ movements: 5 }]);
+    for (const relation of ['public.transactions', 'agent.movements', 'auth.users', 'public.user_ai_credentials']) {
+      const { data, error } = await query(alice, `select count(*) as n from ${relation}`);
+      expect(data, relation).toBeNull();
+      expect(error?.message, relation).toContain('permission denied');
+    }
   });
 
   it('returns at most max_rows + 1 rows, so the caller can tell some did not fit', async () => {
@@ -115,11 +119,69 @@ describe('agent_query', () => {
     expect(error?.message).toContain('changed who runs it');
   });
 
-  it('refuses a query that changes the role it runs as', async () => {
-    const { data, error } = await query(alice, `select set_config('role', 'service_role', true) as role`);
+  it('refuses a query that changes the role it runs as, even for a moment', async () => {
+    const moment = await query(
+      alice,
+      `select set_config('role', 'service_role', true) as up,
+              (select count(*) from public.transactions) as everybody,
+              set_config('role', 'authenticated', true) as down`
+    );
+    const role = await query(alice, `select set_config('role', 'service_role', true) as up`);
+    const session = await query(alice, `select set_config('session_authorization', 'postgres', true) as who`);
+
+    // The plan checks the table before anything runs: the role never changes.
+    expect(moment.data).toBeNull();
+    expect(moment.error?.message).toContain('permission denied for table transactions');
+    for (const { data, error } of [role, session]) {
+      expect(data).toBeNull();
+      expect(error?.message).toMatch(/cannot set parameter "(role|session_authorization)" within security-definer function/);
+    }
+  });
+
+  it('keeps a query that skips the check of the server away from the records of others', async () => {
+    // ts_stat runs the query in its text: a way around the check that the server once missed.
+    const inner = `select to_tsvector('simple', description) from public.transactions`;
+    const { data, error } = await query(alice, `select word from ts_stat('${inner.replaceAll("'", "''")}')`);
 
     expect(data).toBeNull();
-    expect(error?.message).toContain('changed who runs it');
+    expect(error?.message).toContain('permission denied');
+  });
+
+  it('runs the query as a role that logs in nowhere, belongs to no role and reads no table', async () => {
+    const db = connectLocalDb(stack.dbUrl);
+    try {
+      const role = await db.run(`select rolcanlogin || ' ' || rolsuper || ' ' || rolbypassrls || ' ' ||
+                                        (select count(*) from pg_auth_members where member = r.oid)
+                                   from pg_roles r where rolname = 'agent_sandbox';`);
+      const tables = await db.run(`select n.nspname || '.' || c.relname
+                                     from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                                    where c.relkind in ('r', 'v', 'm', 'p', 'f')
+                                      and n.nspname not in ('pg_catalog', 'information_schema')
+                                      and n.nspname not like 'pg_toast%'
+                                      and has_schema_privilege('agent_sandbox', n.oid, 'usage')
+                                      and has_table_privilege('agent_sandbox', c.oid, 'select');`);
+      // Functions that run as their owner: anything new here is reachable from the sandbox.
+      const definers = await db.run(`select n.nspname || '.' || p.proname
+                                       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                                      where p.prosecdef and n.nspname not in ('pg_catalog', 'information_schema')
+                                        and has_schema_privilege('agent_sandbox', n.oid, 'usage')
+                                        and has_function_privilege('agent_sandbox', p.oid, 'execute')
+                                      order by 1;`);
+
+      // Login, superuser, bypasses policies, roles it belongs to.
+      expect(role).toBe('false false false 0');
+      expect(tables).toBe('');
+      // Yes-or-no checks of trips, through auth.uid(): nothing they say is a record.
+      expect(definers.split('\n')).toEqual([
+        'public.can_manage_trip_expense',
+        'public.can_settle_trip_expense_share',
+        'public.is_trip_admin',
+        'public.is_trip_member',
+        'public.is_trip_owner',
+      ]);
+    } finally {
+      await db.end();
+    }
   });
 
   it('never writes, not even by turning the transaction back to read-write', async () => {

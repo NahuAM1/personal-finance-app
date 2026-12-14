@@ -7,10 +7,12 @@
 --    it went through lib/agent/tools/sql-guard.ts, which parses it with the Postgres parser and
 --    only lets through one SELECT over these views, with an allowlist of functions, operators
 --    and types. That is what keeps it from calling set_config() to change who it runs as.
--- 2. Here it runs as `authenticated` with the claims of the person the server names, so the
---    policies of every table apply and the views name that person besides; the transaction
---    turns read-only before it runs, so nothing it calls can write; and it is refused when it
---    changed who it runs as.
+-- 2. Here, as `authenticated` with the claims of the person the server names, agent_query
+--    copies the views of that person (their policies apply, and the views name the person
+--    besides) to temporary tables. The query runs over those copies as agent_sandbox, a role
+--    that reads nothing else, inside a SECURITY DEFINER function, where Postgres does not let
+--    it change role; the transaction is read-only by then, so nothing it calls can write. Even
+--    a query that got past the check of the server only sees the records of that person.
 --
 -- Days are the days of Argentina, as the app writes them: nothing here goes through UTC.
 
@@ -186,21 +188,86 @@ from public.exchange_rates as rates;
 revoke all on all tables in schema agent from public, anon, authenticated, service_role;
 grant select on all tables in schema agent to authenticated;
 
--- One SELECT of the agent over the views above, for `person`, as rows of JSON. At most
--- `max_rows` + 1 rows come back, so the caller can tell that some did not fit.
-create function public.agent_query(person uuid, query text, max_rows integer default 200)
+-- The role that runs the SQL of the agent. It logs in nowhere, belongs to no role and holds no
+-- privilege: the query reads only the copies that agent_query grants it. Roles belong to the
+-- whole cluster, so a reset of the database finds it already there.
+do $$
+begin
+  if not exists (select from pg_catalog.pg_roles where rolname = 'agent_sandbox') then
+    create role agent_sandbox nologin noinherit;
+  end if;
+end;
+$$;
+do $$
+begin
+  if exists (
+    select from pg_catalog.pg_roles
+     where rolname = 'agent_sandbox'
+       and (rolcanlogin or rolsuper or rolcreatedb or rolcreaterole or rolreplication or rolbypassrls)
+  ) or exists (select from pg_catalog.pg_auth_members where member = 'agent_sandbox'::regrole) then
+    raise exception 'agent_sandbox must log in nowhere, hold no attribute and belong to no role';
+  end if;
+end;
+$$;
+
+-- Runs one SELECT of the agent over the copies of agent_query, as agent_sandbox. Postgres does
+-- not let a SECURITY DEFINER function change the role or the session, not even for a moment,
+-- so the query cannot become anybody else. At most `max_rows` + 1 rows come back.
+create function agent.sandboxed(query text, max_rows integer)
 returns jsonb
 language plpgsql
 stable
-security invoker
-set search_path = agent, pg_catalog
--- current_date, now() and date_trunc read the calendar of Argentina, as the app does.
+security definer
+-- The copies are in pg_temp; nothing else is readable.
+set search_path = pg_catalog, pg_temp
 set timezone to 'America/Argentina/Buenos_Aires'
 -- The guard parsed the SQL with backslashes as plain characters: so does the database.
 set standard_conforming_strings to on
 as $$
 declare
+  answer jsonb;
+begin
+  -- The line breaks keep a trailing -- comment of the query from hiding the rest.
+  execute pg_catalog.format(
+    'select coalesce(pg_catalog.jsonb_agg(pg_catalog.to_jsonb(found)), ''[]''::jsonb) from (select * from (%s%s%s) as asked limit %s) as found',
+    E'\n', query, E'\n', max_rows + 1
+  )
+  into answer;
+  return answer;
+end;
+$$;
+
+-- agent_sandbox owns it, so it runs as agent_sandbox. Owning a function takes the right to
+-- create in its schema, which agent_sandbox keeps only for this.
+-- The role that runs this migration is named: GRANT ... TO CURRENT_USER took the local server
+-- of Supabase down.
+do $$
+begin
+  execute pg_catalog.format('grant agent_sandbox to %I', current_user);
+  grant create on schema agent to agent_sandbox;
+  alter function agent.sandboxed(text, integer) owner to agent_sandbox;
+  revoke create on schema agent from agent_sandbox;
+  execute pg_catalog.format('revoke agent_sandbox from %I', current_user);
+end;
+$$;
+revoke all on function agent.sandboxed(text, integer) from public, anon, authenticated, service_role;
+grant execute on function agent.sandboxed(text, integer) to authenticated;
+
+-- One SELECT of the agent over the views above, for `person`, as rows of JSON. At most
+-- `max_rows` + 1 rows come back, so the caller can tell that some did not fit.
+create function public.agent_query(person uuid, query text, max_rows integer default 200)
+returns jsonb
+language plpgsql
+-- It writes the copies, which are dropped at the end of the transaction.
+volatile
+security invoker
+set search_path = pg_catalog
+-- The days of the copies are read in the calendar of Argentina, as the app does.
+set timezone to 'America/Argentina/Buenos_Aires'
+as $$
+declare
   claims text;
+  view_name name;
   answer jsonb;
 begin
   if person is null then
@@ -216,16 +283,20 @@ begin
   perform pg_catalog.set_config('request.jwt.claim.sub', person::text, true);
   perform pg_catalog.set_config('role', 'authenticated', true);
 
+  -- A copy of each view of the person, under the same name, that agent_sandbox may read.
+  for view_name in
+    select c.relname from pg_catalog.pg_class c
+     where c.relnamespace = 'agent'::regnamespace and c.relkind = 'v'
+  loop
+    execute pg_catalog.format('create temporary table %I on commit drop as select * from agent.%I', view_name, view_name);
+    execute pg_catalog.format('grant select on pg_temp.%I to agent_sandbox', view_name);
+  end loop;
+
   -- From here on nothing can write, whatever the query calls: Postgres refuses to turn a
   -- transaction back to read-write once it has run a query.
   perform pg_catalog.set_config('transaction_read_only', 'on', true);
 
-  -- The line breaks keep a trailing -- comment of the query from hiding the rest.
-  execute pg_catalog.format(
-    'select coalesce(pg_catalog.jsonb_agg(pg_catalog.to_jsonb(found)), ''[]''::jsonb) from (select * from (%s%s%s) as asked limit %s) as found',
-    E'\n', query, E'\n', max_rows + 1
-  )
-  into answer;
+  answer := agent.sandboxed(query, max_rows);
 
   if current_user <> 'authenticated'
     or auth.uid() is distinct from person

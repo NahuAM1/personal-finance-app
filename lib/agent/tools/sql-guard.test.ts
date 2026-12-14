@@ -47,7 +47,7 @@ describe("checkAgentSql accepts", () => {
     await accepted(sql);
   });
 
-  it("windows, series of months, date functions and the agent schema written out", async () => {
+  it("windows, series of months and date functions", async () => {
     await accepted(`
       select gs::date as month_start,
              extract(month from gs) as month_number,
@@ -55,7 +55,7 @@ describe("checkAgentSql accepts", () => {
              lag(gs) over (order by gs) as previous,
              date_trunc('month', date '2026-12-13') as this_month
         from generate_series(date '2026-01-01', date '2026-12-01', interval '1 month') as gs
-       left join agent.movements m on m.month = to_char(gs, 'YYYY-MM')
+       left join movements m on m.month = to_char(gs, 'YYYY-MM')
        where m.description ilike '%café%' or m.id is null
        order by gs desc
        limit 12`);
@@ -102,6 +102,8 @@ describe("checkAgentSql refuses", () => {
     await refusal(`select * from pg_roles`);
     await refusal(`select * from pg_catalog.pg_settings`);
     await refusal(`select * from agent.nope`);
+    // The query reads copies of the views, which have no schema.
+    expect(await refusal(`select count(*) as n from agent.movements`)).toContain("sin esquema");
     await refusal(`table public.cards`);
   });
 

@@ -7,10 +7,9 @@ import { AGENT_SCHEMA } from "./agent-schema";
 // The first check of the SQL that the model writes for query_database, with the parser of
 // Postgres 17 itself: one SELECT, over the views of the schema `agent` (and its own common
 // tables), with allowlisted functions, operators and types only. Anything it does not know
-// is refused. This is what keeps the SQL from calling set_config() to change the person or the
-// role it runs as: public.agent_query (supabase/migrations/20261213210000_agent_query.sql) runs
-// it read-only and as the person, but a query that changes the role and changes it back before
-// it ends goes unnoticed there, so this check is the boundary.
+// is refused. Then public.agent_query (supabase/migrations/20261213210000_agent_query.sql) runs
+// it over copies of the views of the person, read-only, as a role that reads nothing else and
+// cannot change role: a query that got past this check still sees only that person's records.
 
 /** The views of the schema `agent`: what the SQL of the agent may read. */
 export const AGENT_VIEWS: ReadonlySet<string> = new Set(AGENT_SCHEMA.map(({ name }) => name));
@@ -307,10 +306,11 @@ function problemOf(node: string, fields: Branch, scope: Scope): string | null {
     case "RangeVar": {
       const relation = typeof fields.relname === "string" ? fields.relname : "";
       const schema = typeof fields.schemaname === "string" ? fields.schemaname : null;
-      const known =
-        fields.catalogname === undefined &&
-        AGENT_VIEWS.has(relation) &&
-        (schema === null || schema === "agent");
+      // The database runs the query over copies of these views, which have no schema.
+      if (schema === "agent" && AGENT_VIEWS.has(relation) && fields.catalogname === undefined) {
+        return `Escribí las vistas sin esquema: ${relation}, no agent.${relation}.`;
+      }
+      const known = schema === null && AGENT_VIEWS.has(relation);
       const own = schema === null && scope.commonTables.has(relation);
       if (known || own) return null;
       const name = schema === null ? relation : `${schema}.${relation}`;
