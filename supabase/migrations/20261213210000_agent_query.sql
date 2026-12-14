@@ -238,7 +238,9 @@ end;
 $$;
 
 -- agent_sandbox owns it, so it runs as agent_sandbox. Owning a function takes the right to
--- create in its schema, which agent_sandbox keeps only for this.
+-- create in its schema, which agent_sandbox keeps only for this. Who may call it is set while
+-- the role of the migration still acts as agent_sandbox: afterwards it cannot. A later
+-- migration that replaces the function repeats these steps.
 -- The role that runs this migration is named: GRANT ... TO CURRENT_USER took the local server
 -- of Supabase down.
 do $$
@@ -247,11 +249,11 @@ begin
   grant create on schema agent to agent_sandbox;
   alter function agent.sandboxed(text, integer) owner to agent_sandbox;
   revoke create on schema agent from agent_sandbox;
+  revoke all on function agent.sandboxed(text, integer) from public, anon, authenticated, service_role;
+  grant execute on function agent.sandboxed(text, integer) to authenticated;
   execute pg_catalog.format('revoke agent_sandbox from %I', current_user);
 end;
 $$;
-revoke all on function agent.sandboxed(text, integer) from public, anon, authenticated, service_role;
-grant execute on function agent.sandboxed(text, integer) to authenticated;
 
 -- One SELECT of the agent over the views above, for `person`, as rows of JSON. At most
 -- `max_rows` + 1 rows come back, so the caller can tell that some did not fit.
@@ -269,6 +271,8 @@ declare
   claims text;
   view_name name;
   answer jsonb;
+  finished boolean := false;
+  changed boolean := false;
 begin
   if person is null then
     raise exception 'agent_query needs a person' using errcode = '22023';
@@ -296,11 +300,27 @@ begin
   -- transaction back to read-write once it has run a query.
   perform pg_catalog.set_config('transaction_read_only', 'on', true);
 
-  answer := agent.sandboxed(query, max_rows);
+  -- The query runs in a block that is always undone once its answer is kept: every setting it
+  -- changed, even for the whole session, goes back, and what it queued to notify is dropped.
+  -- Otherwise a setting of the session would stay on the connection, which PostgREST hands to
+  -- the next request, and that request would run as somebody else.
+  begin
+    answer := agent.sandboxed(query, max_rows);
+    changed := current_user <> 'authenticated'
+      or auth.uid() is distinct from person
+      or pg_catalog.current_setting('request.jwt.claims', true) is distinct from claims;
+    finished := true;
+    raise exception 'agent_query: undo what the query changed';
+  exception when others then
+    if not finished then
+      raise;
+    end if;
+  end;
 
-  if current_user <> 'authenticated'
-    or auth.uid() is distinct from person
-    or pg_catalog.current_setting('request.jwt.claims', true) is distinct from claims then
+  -- Advisory locks of the session do not go back with the block.
+  perform pg_catalog.pg_advisory_unlock_all();
+
+  if changed then
     raise exception 'agent_query: the query changed who runs it' using errcode = '42501';
   end if;
 

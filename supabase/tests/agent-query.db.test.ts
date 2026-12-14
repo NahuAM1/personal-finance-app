@@ -138,6 +138,37 @@ describe('agent_query', () => {
     }
   });
 
+  it('leaves nothing on the connection, whatever the query sets for the whole session', async () => {
+    // PostgREST hands the same connection to the next request: a setting of the session that
+    // outlived the query would make that request run as somebody else.
+    const db = connectLocalDb(stack.dbUrl);
+    const session = await db.reserve();
+    try {
+      const state = `select coalesce(current_setting('request.jwt.claim.sub', true), '') || ' ' ||
+                            current_setting('statement_timeout') || ' ' ||
+                            current_setting('default_transaction_read_only') || ' ' ||
+                            (select count(*) from pg_locks where locktype = 'advisory' and pid = pg_backend_pid());`;
+      // Sets them for the session, then sets the person back for the transaction alone, so
+      // that every check at the end sees the right person.
+      const poison = `select set_config('request.jwt.claim.sub', '${bob.id}', false) is not null as a,
+                             set_config('statement_timeout', '1234567', false) is not null as b,
+                             set_config('default_transaction_read_only', 'on', false) is not null as c,
+                             pg_advisory_lock(4242) is not null as d,
+                             set_config('request.jwt.claim.sub', '${alice.id}', true) is not null as e`;
+      const before = await session.run(state);
+      const answer = await session.run(
+        `begin; set local role service_role; select public.agent_query('${alice.id}', $q$${poison}$q$)::text; commit;`
+      );
+      const after = await session.run(state);
+
+      expect(answer).toContain('"a": true');
+      expect(after).toBe(before);
+    } finally {
+      session.release();
+      await db.end();
+    }
+  });
+
   it('keeps a query that skips the check of the server away from the records of others', async () => {
     // ts_stat runs the query in its text: a way around the check that the server once missed.
     const inner = `select to_tsvector('simple', description) from public.transactions`;
@@ -168,8 +199,14 @@ describe('agent_query', () => {
                                         and has_function_privilege('agent_sandbox', p.oid, 'execute')
                                       order by 1;`);
 
+      const callers = await db.run(`select string_agg(caller, ' ' order by caller)
+                                      from unnest(array['anon', 'authenticated', 'service_role', 'authenticator']) as caller
+                                     where has_function_privilege(caller, 'agent.sandboxed(text, integer)', 'execute');`);
+
       // Login, superuser, bypasses policies, roles it belongs to.
       expect(role).toBe('false false false 0');
+      // Only agent_query calls it, as `authenticated`.
+      expect(callers).toBe('authenticated');
       expect(tables).toBe('');
       // Yes-or-no checks of trips, through auth.uid(): nothing they say is a record.
       expect(definers.split('\n')).toEqual([
@@ -195,6 +232,12 @@ describe('agent_query', () => {
       query(
         alice,
         `select 1 as one) as asked limit 1) as found; delete from public.cards where user_id = '${alice.id}'; select * from (select * from (select 1 as one`
+      ),
+      // The same way out, to change the session: the query runs in a STABLE function, where
+      // Postgres refuses SET, DECLARE, PREPARE, LISTEN and the like.
+      query(
+        alice,
+        `select 1 as one) as asked limit 1) as found; set statement_timeout = 0; select * from (select * from (select 1 as one`
       ),
     ]);
 
