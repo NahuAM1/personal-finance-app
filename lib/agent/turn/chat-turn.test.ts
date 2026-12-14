@@ -10,6 +10,7 @@ import { APP_AI_CONNECTION, stubAppAiUses } from "@/lib/ai/testing/app-ai-uses-s
 import type { AppAiUsesStub } from "@/lib/ai/testing/app-ai-uses-stub";
 import { SOME_USAGE, callsTool, failsWith, scriptedLlm, writes } from "@/lib/ai/testing/scripted-llm";
 import type { ScriptedAnswer, ScriptedLlm } from "@/lib/ai/testing/scripted-llm";
+import { InMemoryAgentSql } from "@/lib/agent/tools/in-memory-agent-sql";
 import { InMemoryFinance } from "@/lib/agent/tools/in-memory-finance";
 import { InMemoryMemory } from "@/lib/agent/tools/in-memory-memory";
 import { createMarketData } from "@/lib/agent/tools/market-data";
@@ -70,6 +71,7 @@ function world(answers: ScriptedAnswer[], ai: FoundAi = ok({ paidBy: "person", o
     finance,
     facts,
     rates: { rate: async () => ok(1_000) },
+    sql: new InMemoryAgentSql(finance),
     market: createMarketData(async () => new Response("[]")),
     search: async () => ok([]),
     findAi: async () => ai,

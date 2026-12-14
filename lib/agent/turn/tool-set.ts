@@ -10,6 +10,7 @@ import type { WebSearch } from "@/lib/agent/tools/market-tools";
 import type { RateSource } from "@/lib/agent/tools/money";
 import { createMovementTools } from "@/lib/agent/tools/movement-tools";
 import { createQueryTools } from "@/lib/agent/tools/query-tools";
+import type { AgentSql } from "@/lib/agent/tools/sql-ports";
 
 // Ported from AUREN's src/modules/conversation/tool-set.ts.
 
@@ -18,6 +19,8 @@ export interface ToolStores {
   /** What the person said about themselves, for the next conversations. */
   facts: FactStore;
   rates: RateSource;
+  /** The SQL of query_database, over the views of the person. */
+  sql: AgentSql;
   market: MarketData;
   search: WebSearch;
 }
@@ -40,11 +43,11 @@ export const WRITING_TOOLS: ReadonlySet<string> = new Set([
  * Everything that the model can do. Always in the same order: it is part of what is cached.
  * `log` is of one turn: what its tools write goes there.
  */
-export function createTools({ finance, facts, rates, market, search }: ToolStores, log: ChangeLog): AgentTool[] {
+export function createTools({ finance, facts, rates, sql, market, search }: ToolStores, log: ChangeLog): AgentTool[] {
   return [
     ...createMovementTools({ finance, rates, log }),
     ...createGoalTools({ finance, rates, log }),
-    ...createQueryTools(finance),
+    ...createQueryTools(finance, sql),
     ...createMarketTools({ market, search, searchMs: SEARCH_MS, log }),
     ...createMemoryTools(facts),
   ];

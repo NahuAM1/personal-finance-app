@@ -15,7 +15,7 @@ interface CategoryChipsProps {
 
 /**
  * Stitch category picker: chips with icons. One scrollable row on mobile (14 real expense
- * categories would push the keypad off screen), wrapped rows from sm.
+ * categories would push the rest of the form off screen), wrapped rows from sm.
  */
 export function CategoryChips({ categories, value, onChange, idPrefix, error }: CategoryChipsProps) {
   const rowRef = useRef<HTMLDivElement | null>(null);

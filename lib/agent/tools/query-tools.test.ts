@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { JsonObject, JsonValue } from "@/lib/ai/chat-message";
 import type { ToolSession } from "@/lib/ai/agent-tool";
 import { InMemoryFinance } from "./in-memory-finance";
 import { APP_TIME_ZONE } from "@/lib/dates/local-time";
+import { InMemoryAgentSql, warmAgentSql } from "./in-memory-agent-sql";
 import { createQueryTools } from "./query-tools";
+import type { AgentSql } from "./sql-ports";
+import { err, ok } from "@/lib/result";
 
 // What the agent reads of the person's money. Every total comes from the store.
 
@@ -17,9 +20,9 @@ const SESSION: ToolSession = {
   heightCm: null,
 };
 
-function setup(): { finance: InMemoryFinance; run: (name: string, input: JsonValue) => Promise<JsonObject> } {
+function setup(sql?: AgentSql): { finance: InMemoryFinance; run: (name: string, input: JsonValue) => Promise<JsonObject> } {
   const finance = new InMemoryFinance();
-  const tools = createQueryTools(finance);
+  const tools = createQueryTools(finance, sql ?? new InMemoryAgentSql(finance));
   const run = async (name: string, input: JsonValue): Promise<JsonObject> => {
     const tool = tools.find((one) => one.name === name);
     if (!tool) throw new Error(`No tool ${name}`);
@@ -139,5 +142,85 @@ describe("the lists of the person", () => {
 
     expect(await run("get_savings_goals", {})).toEqual({ ok: false, error: "unavailable", message: "No se pudo leer ni guardar ahora. No cambió nada." });
     expect(await run("get_totals", NOVEMBER)).toMatchObject({ ok: false, error: "unavailable" });
+  });
+});
+
+describe("query_database", () => {
+  beforeAll(() => warmAgentSql(), 30_000);
+
+  const AVERAGE_NET = `
+    select round(avg(net), 2) as average_net, count(*) as months
+      from (select month,
+                   sum(case when type = 'income' then amount else -amount end) as net
+              from movements
+             where date between '2026-10-01' and '2026-11-30'
+             group by month) as by_month`;
+
+  function seedTwoMonths(finance: InMemoryFinance): void {
+    finance.seedMovement(ME, { type: "income", amount: 1_000, category: "Salario", description: "Sueldo", date: "2026-10-01" });
+    finance.seedMovement(ME, { amount: 300.5, category: "Comida", description: "Super", date: "2026-10-15" });
+    finance.seedMovement(ME, { type: "income", amount: 1_000, category: "Salario", description: "Sueldo", date: "2026-11-01" });
+    finance.seedMovement(ME, { amount: 500, category: "Comida", description: "Super", date: "2026-11-20" });
+    finance.seedMovement(ME, { type: "credit", amount: 100, category: "Tecnología", description: "Cuota 1/3", date: "2026-11-25" });
+    finance.seedMovement(OTHER, { type: "income", amount: 99_999, category: "Salario", description: "Sueldo", date: "2026-11-01" });
+  }
+
+  it("runs the SQL of the model over the records of the person, and the database does the math", async () => {
+    const { finance, run } = setup();
+    seedTwoMonths(finance);
+
+    // October 1000 - 300.5 = 699.5, November 1000 - 500 - 100 = 400.
+    expect(await run("query_database", { sql: AVERAGE_NET })).toEqual({
+      ok: true,
+      rows: [{ average_net: 549.75, months: 2 }],
+      truncated: false,
+    });
+  });
+
+  it("never reads the records of somebody else", async () => {
+    const { finance, run } = setup();
+    seedTwoMonths(finance);
+
+    expect(await run("query_database", { sql: "select count(*) as movements, sum(amount) as total from movements" })).toMatchObject({
+      rows: [{ movements: 5, total: 2900.5 }],
+    });
+  });
+
+  it("refuses SQL that is not one allowed SELECT, without running it", async () => {
+    let runs = 0;
+    const { run } = setup({ run: async () => { runs += 1; return ok([]); } });
+
+    const output = await run("query_database", { sql: "select set_config('role', 'service_role', true)" });
+
+    expect(output).toEqual({ ok: false, error: "invalid_input", message: "La función set_config no está permitida." });
+    expect(runs).toBe(0);
+  });
+
+  it("hands back what the database refused, so the model can fix its SQL", async () => {
+    const { run } = setup();
+
+    const output = await run("query_database", { sql: "select amount_total from movements" });
+
+    expect(output).toMatchObject({ ok: false, error: "invalid_input" });
+    expect(output.message).toContain('column "amount_total" does not exist');
+  });
+
+  it("answers at most 100 rows and says that more did not fit", async () => {
+    const { run } = setup();
+
+    const output = await run("query_database", { sql: "select n from generate_series(1, 150) as n" });
+
+    expect(output).toMatchObject({ ok: true, truncated: true });
+    expect(output.rows).toHaveLength(100);
+  });
+
+  it("says that the storage is not available", async () => {
+    const { run } = setup({ run: async () => err({ code: "unavailable" }) });
+
+    expect(await run("query_database", { sql: "select 1 as one" })).toEqual({
+      ok: false,
+      error: "unavailable",
+      message: "No se pudo leer ni guardar ahora. No cambió nada.",
+    });
   });
 });

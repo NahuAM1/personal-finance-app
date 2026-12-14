@@ -7,6 +7,7 @@ import type { Result } from "@/lib/result";
 import { scriptedLlm, callsTool, writes } from "@/lib/ai/testing/scripted-llm";
 import type { StorageFailure } from "@/lib/agent/tools/finance-ports";
 import type { Change } from "@/lib/agent/tools/finance-ports";
+import { InMemoryAgentSql } from "@/lib/agent/tools/in-memory-agent-sql";
 import { InMemoryFinance } from "@/lib/agent/tools/in-memory-finance";
 import { InMemoryMemory } from "@/lib/agent/tools/in-memory-memory";
 import { createMarketData } from "@/lib/agent/tools/market-data";
@@ -322,6 +323,7 @@ describe("the answer", () => {
           finance,
           facts: new InMemoryMemory(),
           rates: { rate: async () => ok(1_000) },
+          sql: new InMemoryAgentSql(finance),
           market: createMarketData(async () => new Response("[]")),
           search: async () => ok([]),
           findAi: async () =>
