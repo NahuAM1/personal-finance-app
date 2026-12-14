@@ -8,17 +8,16 @@ import { Label } from '@/components/ui/label';
 import { NumericInput } from '@/components/ui/numeric-input';
 import { RateInput } from '@/components/currency/rate-input';
 import { parseDecimal, type MoneyInputState } from '@/lib/currency/money-input';
-import { applyKeypadKey, formatAmountDisplay } from '@/lib/new-movement/keypad';
 import { otherCurrencies, quickCurrencies, selectCurrency } from '@/lib/new-movement/currency-options';
 import type { DraftField, MovementKind } from '@/lib/new-movement/draft';
-import { cn } from '@/lib/utils';
-import { AmountKeypad } from './amount-keypad';
 import { CategoryChips } from './category-chips';
 import { CurrencyPills } from './currency-pills';
 
-export type MovementDateField =
-  | { mode: 'today'; value: string; label: string }
-  | { mode: 'editable'; value: string; onChange: (date: string) => void };
+/** Day of the movement, yyyy-MM-dd. A new movement starts on today; the person can change it. */
+export interface MovementDateField {
+  value: string;
+  onChange: (date: string) => void;
+}
 
 export interface MovementFormProps {
   kind: MovementKind;
@@ -31,9 +30,7 @@ export interface MovementFormProps {
   onMoneyChange: (money: MoneyInputState) => void;
   onCategoryChange: (category: string) => void;
   onDescriptionChange: (description: string) => void;
-  /** Mobile: the amount is written with the on-screen keypad and the OS keyboard stays closed. */
-  useKeypad: boolean;
-  /** Amount, currency, keypad and date cannot change (edit lock). */
+  /** Amount, currency and date cannot change (edit lock). */
   locked: boolean;
   lockReason?: string;
   /** Amount and currency are disabled while the base currency is being reconverted. */
@@ -57,7 +54,7 @@ const PLACEHOLDERS: Record<MovementKind, string> = {
   income: 'Ej. Sueldo, Venta, Freelance',
 };
 
-/** Body of the "Nuevo movimiento" sheet: amount card, categories, description, date, keypad, Guardar. */
+/** Body of the "Nuevo movimiento" sheet: amount card, categories, description, date, Guardar. */
 export function MovementForm({
   kind,
   money,
@@ -69,7 +66,6 @@ export function MovementForm({
   onMoneyChange,
   onCategoryChange,
   onDescriptionChange,
-  useKeypad,
   locked,
   lockReason,
   reconverting,
@@ -130,32 +126,19 @@ export function MovementForm({
             <span className='shrink-0 text-headline text-muted-foreground' aria-hidden='true'>
               {currency}
             </span>
-            {useKeypad ? (
-              <Input
-                id={amountId}
-                name={amountId}
-                readOnly
-                inputMode='none'
-                placeholder='0'
-                value={formatAmountDisplay(money.amount)}
-                disabled={amountDisabled}
-                autoComplete='off'
-                className={cn(AMOUNT_FIELD, 'cursor-default caret-transparent')}
-                {...errorProps('amount', amountId)}
-              />
-            ) : (
-              <NumericInput
-                id={amountId}
-                name={amountId}
-                placeholder='0'
-                value={money.amount}
-                onChange={(event) => onMoneyChange({ ...money, amount: event.target.value })}
-                disabled={amountDisabled}
-                min={0}
-                className={AMOUNT_FIELD}
-                {...errorProps('amount', amountId)}
-              />
-            )}
+            {/* The phone keyboard writes the amount: a comma or a dot is the decimal separator. */}
+            <NumericInput
+              id={amountId}
+              name={amountId}
+              placeholder='0'
+              value={money.amount}
+              onChange={(event) => onMoneyChange({ ...money, amount: event.target.value })}
+              disabled={amountDisabled}
+              min={0}
+              enterKeyHint='next'
+              className={AMOUNT_FIELD}
+              {...errorProps('amount', amountId)}
+            />
           </div>
           {errors.amount && (
             <p id={`${amountId}-error`} className='text-label text-destructive'>
@@ -210,19 +193,15 @@ export function MovementForm({
             <Label htmlFor={dateId} className={FIELD_LABEL}>
               Fecha
             </Label>
-            {date.mode === 'today' ? (
-              <Input id={dateId} name={dateId} value={date.label} readOnly className='cursor-default' />
-            ) : (
-              <Input
-                id={dateId}
-                name={dateId}
-                type='date'
-                value={date.value}
-                onChange={(event) => date.onChange(event.target.value)}
-                disabled={locked}
-                {...errorProps('date', dateId)}
-              />
-            )}
+            <Input
+              id={dateId}
+              name={dateId}
+              type='date'
+              value={date.value}
+              onChange={(event) => date.onChange(event.target.value)}
+              disabled={locked}
+              {...errorProps('date', dateId)}
+            />
             {errors.date && (
               <p id={`${dateId}-error`} className='text-label text-destructive'>
                 {errors.date}
@@ -230,14 +209,6 @@ export function MovementForm({
             )}
           </div>
         </div>
-
-        {useKeypad && (
-          <AmountKeypad
-            controls={amountId}
-            disabled={amountDisabled}
-            onKey={(key) => onMoneyChange({ ...money, amount: applyKeypadKey(money.amount, key) })}
-          />
-        )}
       </div>
 
       <div className='sticky bottom-0 border-t bg-card px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-6'>

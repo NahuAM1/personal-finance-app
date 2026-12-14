@@ -1,5 +1,3 @@
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale/es';
 import type { MoneyFields } from '@/lib/currency/money';
 import { formatRateInput, type MoneyInputState } from '@/lib/currency/money-input';
 import type { OmitNew, Transaction } from '@/types/database';
@@ -14,19 +12,16 @@ export interface DraftValues {
   amount: string;
   category: string;
   description: string;
-  date?: string;
+  date: string;
 }
 
-/** Required fields still empty, in form order. The date is only required when editing. */
-export function missingDraftFields(
-  draft: DraftValues,
-  options: { requireDate?: boolean } = {}
-): DraftField[] {
+/** Required fields still empty, in form order. */
+export function missingDraftFields(draft: DraftValues): DraftField[] {
   const missing: DraftField[] = [];
   if (!draft.amount) missing.push('amount');
   if (!draft.category) missing.push('category');
   if (!draft.description) missing.push('description');
-  if (options.requireDate && !draft.date) missing.push('date');
+  if (!draft.date) missing.push('date');
   return missing;
 }
 
@@ -63,11 +58,6 @@ export function buildMovementTransaction(input: {
     ticket_id: null,
     service_id: null,
   };
-}
-
-/** Read-only date of a new movement: "Hoy, 07 dic 2026". */
-export function formatTodayLabel(today: Date): string {
-  return `Hoy, ${format(today, 'dd MMM yyyy', { locale: es })}`;
 }
 
 /** Inverse of moneyInputToFields: the money input that reproduces a saved row. */

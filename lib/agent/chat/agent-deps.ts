@@ -21,7 +21,7 @@ export function agentRouteDeps(): AgentRouteDeps {
     withinLimit: (server, userId) => withinLimit(server, "chat_turn", userId),
     runTurn(clients, input) {
       const { userId, role } = input.person;
-      const stores = serverToolStores(clients.person);
+      const stores = serverToolStores(clients.person, () => clients.server);
       return runStoredTurn(
         {
           clients,

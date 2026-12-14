@@ -29,6 +29,14 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  experimental: {
+    // The parser of Postgres that checks the agent's SQL loads its WebAssembly from its own
+    // folder: required from node_modules as it is, and that file shipped with the agent's route.
+    serverComponentsExternalPackages: ['libpg-query'],
+    outputFileTracingIncludes: {
+      '/api/agent': ['./node_modules/libpg-query/wasm/*'],
+    },
+  },
   webpack: (config, { isServer }) => {
     if (isServer) {
       config.externals.push(

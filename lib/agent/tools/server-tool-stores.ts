@@ -9,10 +9,14 @@ import type { MarketData } from "./market-data";
 import type { WebSearch } from "./market-tools";
 import type { RateSource } from "./money";
 import { SupabaseFinance } from "./supabase-finance";
+import { SupabaseAgentSql } from "./supabase-agent-sql";
+import type { AgentSql } from "./sql-ports";
 import type { FinanceStore } from "./finance-ports";
 
-// What the tools use in the app. The route of the agent (T7) passes the person's own client:
-// the policies of every table apply to what the tools read and write.
+// What the tools use in the app. The route of the agent passes the person's own client: the
+// policies of every table apply to what the tools read and write. Only query_database uses the
+// server's client, since only the server may run the agent's SQL (agent_query runs it as the
+// person anyway).
 
 /** The rates of the app (lib/exchange-rates), which never throw here. */
 export const serverRates: RateSource = {
@@ -30,14 +34,23 @@ export const serverRates: RateSource = {
 export interface ServerToolStores {
   finance: FinanceStore;
   rates: RateSource;
+  sql: AgentSql;
   market: MarketData;
   search: WebSearch;
 }
 
-export function serverToolStores(personClient: SupabaseClient<Database>): ServerToolStores {
+/**
+ * The tools read and write with the person's own client, so the policies apply. query_database
+ * goes through the server's client: only the server may run the agent's SQL.
+ */
+export function serverToolStores(
+  personClient: SupabaseClient<Database>,
+  serverClient: () => SupabaseClient<Database>,
+): ServerToolStores {
   return {
     finance: new SupabaseFinance(personClient),
     rates: serverRates,
+    sql: new SupabaseAgentSql(serverClient),
     market: createMarketData((url, { signal, headers }) => fetch(url, { signal, headers, cache: "no-store" })),
     search: searchWebOrFail,
   };

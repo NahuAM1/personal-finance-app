@@ -20,6 +20,7 @@ import { APP_TIME_ZONE, localDateTimeOf, monthOf } from '@/lib/agent/tools/local
 import { createMarketData } from '@/lib/agent/tools/market-data';
 import type { RateSource } from '@/lib/agent/tools/money';
 import { createMovementTools } from '@/lib/agent/tools/movement-tools';
+import { SupabaseAgentSql } from '@/lib/agent/tools/supabase-agent-sql';
 import { SupabaseFinance } from '@/lib/agent/tools/supabase-finance';
 import { SupabaseMemory } from '@/lib/agent/tools/supabase-memory';
 import type { TurnInput } from '@/lib/agent/turn/chat-turn';
@@ -91,6 +92,7 @@ function turnDeps(person: TestUser, llm: Pick<LlmPort, 'streamChat'>): StoredTur
     llm,
     finance: new SupabaseFinance(person.client),
     rates: RATES,
+    sql: new SupabaseAgentSql(() => createAdminClient(stack)),
     market: createMarketData(async () => new Response('[]')),
     search: async () => ok([]),
     findAi: async () => ok({ paidBy: 'person', own: OWN }),

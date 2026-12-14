@@ -51,6 +51,7 @@
     "date-fns": "^4.1.0",
     "edge-tts-universal": "^1.4.0",
     "geist": "^1.4.2",
+    "libpg-query": "17.8.3",
     "lucide-react": "^0.294.0",
     "next": "^14.2.31",
     "next-themes": "^0.4.6",
@@ -65,6 +66,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.15",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
