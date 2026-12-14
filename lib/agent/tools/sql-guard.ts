@@ -316,6 +316,21 @@ function problemOf(node: string, fields: Branch, scope: Scope): string | null {
       const name = schema === null ? relation : `${schema}.${relation}`;
       return `No existe ${name}. Solo se puede leer de: ${VIEW_LIST}.`;
     }
+    case "RangeFunction": {
+      // Without an alias, Postgres names the range after what it holds: cast(... as text) is
+      // "text", coalesce(...) is "coalesce". With one, the name is the one this check reads.
+      const items = (Array.isArray(fields.functions) ? fields.functions : []).map((pair) =>
+        isBranch(pair) && isBranch(pair.List) && Array.isArray(pair.List.items) ? pair.List.items[0] : undefined,
+      );
+      if (items.some((item) => !(isBranch(item) && isBranch(item.FuncCall)))) {
+        return "En FROM solo puede ir una función, como generate_series(...) o unnest(...), con un alias.";
+      }
+      const alias = isBranch(fields.alias) ? fields.alias : null;
+      if (alias === null || typeof alias.aliasname !== "string") {
+        return "Poné un alias a cada función en FROM, con el nombre de sus columnas: generate_series(...) as g(dia).";
+      }
+      return null;
+    }
     case "ColumnRef": {
       const words = wordsOf((Array.isArray(fields.fields) ? fields.fields : []).filter((field) => !(isBranch(field) && "A_Star" in field)));
       const ending = Array.isArray(fields.fields) ? fields.fields[fields.fields.length - 1] : undefined;

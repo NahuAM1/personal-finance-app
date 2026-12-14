@@ -138,6 +138,22 @@ describe("checkAgentSql refuses", () => {
     await refusal(`select ('x'::text).current_setting`);
   });
 
+  it("a function in FROM without an alias, or anything in FROM that is not a function call", async () => {
+    // Without an alias, Postgres names cast(... as text) "text" and coalesce(...) "coalesce".
+    expect(await refusal(`select text.current_setting as s from cast('app.settings.jwt_secret' as text)`)).toContain("alias");
+    await refusal(`select "varchar".current_setting as s from cast('app.settings.jwt_secret' as varchar)`);
+    await refusal(`select coalesce.current_setting as s from coalesce('app.settings.jwt_secret'::text)`);
+    await refusal(`select "nullif".current_setting as s from nullif('app.settings.jwt_secret'::text, '')`);
+    await refusal(`select "greatest".current_setting as s from greatest('app.settings.jwt_secret'::text)`);
+    await refusal(`select text.current_setting as s from rows from (cast('app.settings.jwt_secret' as text))`);
+    await refusal(`select text.current_setting as s from movements m, lateral cast('app.settings.jwt_secret' as text)`);
+    await refusal(`with c as (select text.current_setting as s from cast('x' as text)) select s from c`);
+    await refusal(`select q.s from (select text.ts_stat as s from cast('select 1' as text)) as q`);
+    // Aliased, they are still not function calls.
+    await refusal(`select t.current_setting as s from cast('x' as text) as t`);
+    await refusal(`select g from generate_series(1, 3)`);
+  });
+
   it("today from the clock of the database: the days come from <now>, written out", async () => {
     expect(await refusal(`select * from movements where date = current_date`)).toContain("<now>");
     await refusal(`select now() as today`);

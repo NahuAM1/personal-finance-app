@@ -183,7 +183,12 @@ describe('query_database, as the server runs it', () => {
   // A query that changes its role to service_role, reads everybody's movements through ts_stat
   // and changes back before it ends: the database does not notice (see the top of this file),
   // so the check of the server must refuse it. ts_stat is reached as a column of unnest.
-  const STEAL = `select u.ts_stat as s from unnest(array['select to_tsvector(''simple'', a.r || '' '' || coalesce((select string_agg(word, '' '') from ts_stat(case when a.r is not null then ''select to_tsvector(''''simple'''', description) from public.transactions'' end)), '''') || '' '' || set_config(''role'', ''authenticated'', true)) from (select set_config(''role'', ''service_role'', true) as r) a']) as u`;
+  const STEAL_QUERY = `'select to_tsvector(''simple'', a.r || '' '' || coalesce((select string_agg(word, '' '') from ts_stat(case when a.r is not null then ''select to_tsvector(''''simple'''', description) from public.transactions'' end)), '''') || '' '' || set_config(''role'', ''authenticated'', true)) from (select set_config(''role'', ''service_role'', true) as r) a'`;
+  const STEAL = [
+    `select u.ts_stat as s from unnest(array[${STEAL_QUERY}]) as u`,
+    // Without an alias, Postgres names cast(... as text) "text".
+    `select text.ts_stat as s from cast(${STEAL_QUERY} as text)`,
+  ];
 
   async function queryDatabase(user: TestUser, sql: string) {
     const tools = createQueryTools(
@@ -208,8 +213,8 @@ describe('query_database, as the server runs it', () => {
     expect(answer).toEqual({ ok: true, rows: [{ movements: 5, total: 2900 }], truncated: false });
   });
 
-  it('refuses a function reached as a column, and nobody else\'s records come back', async () => {
-    const answer = await queryDatabase(alice, STEAL);
+  it.each(STEAL)('refuses a function reached as a column, and nobody else\'s records come back: %s', async (sql) => {
+    const answer = await queryDatabase(alice, sql);
 
     expect(answer).toMatchObject({ ok: false, error: 'invalid_input' });
     expect(JSON.stringify(answer)).not.toContain('99999');
